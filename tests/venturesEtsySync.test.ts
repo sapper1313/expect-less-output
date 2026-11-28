@@ -26,6 +26,16 @@ describe('EtsyClient unauthorized', () => {
   })
 })
 
+describe('EtsyClient error text', () => {
+  it('includes the reason Etsy gives for a 400, but never a token', async () => {
+    const c = new EtsyClient({ apiKey: KEY, token: async () => TOKEN, sleep: async () => {}, fetch: (async () => resp(400, { error: 'The date range is too long.' })) as any })
+    const err = (await c.get('/v3/x').catch((e: unknown) => e)) as Error
+    expect(err.message).toContain('Etsy answered 400 for /v3/x')
+    expect(err.message).toContain('The date range is too long.')
+    expect(err.message).not.toContain(TOKEN)
+  })
+})
+
 describe('EtsyClient writes', () => {
   it('never retries a POST after a 500, so a draft cannot be made twice', async () => {
     let n = 0

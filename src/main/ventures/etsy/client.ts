@@ -42,6 +42,14 @@ export class EtsyClient {
     return this.request<T>(method, path, {}, body)
   }
 
+  /** Hides anything secret that an error text might echo back. */
+  private scrub(text: string, token: string): string {
+    const key = typeof this.o.apiKey === 'function' ? this.o.apiKey() : this.o.apiKey
+    let out = text
+    for (const secret of [token, key, ...key.split(':')]) if (secret) out = out.split(secret).join('…')
+    return out
+  }
+
   private async request<T>(
     method: string,
     path: string,
@@ -55,10 +63,11 @@ export class EtsyClient {
       const gap = this.last + MIN_GAP_MS - Date.now()
       if (gap > 0) await this.sleep(gap)
       this.last = Date.now()
+      const sentToken = await this.o.token()
       const res = await (this.o.fetch ?? fetch)(url, {
         method,
         body,
-        headers: { 'x-api-key': typeof this.o.apiKey === 'function' ? this.o.apiKey() : this.o.apiKey, Authorization: `Bearer ${await this.o.token()}`, Accept: 'application/json' },
+        headers: { 'x-api-key': typeof this.o.apiKey === 'function' ? this.o.apiKey() : this.o.apiKey, Authorization: `Bearer ${sentToken}`, Accept: 'application/json' },
       })
       if (res.ok) return (await res.json()) as T
       if (res.status === 401 && this.o.onUnauthorized && !refreshed) {
@@ -69,7 +78,9 @@ export class EtsyClient {
       }
       const transient = res.status === 429 || (method === 'GET' && res.status >= 500)
       if (!transient || attempt >= 3) {
-        throw new EtsyError(`Etsy answered ${res.status} for ${path}.`, res.status, !transient)
+        // Etsy's own explanation helps a lot on a 400. Only its "error" field is used, cut short.
+        const why = await res.json().then((j: { error?: unknown }) => (typeof j?.error === 'string' ? ` ${this.scrub(j.error.slice(0, 200), sentToken)}` : ''), () => '')
+        throw new EtsyError(`Etsy answered ${res.status} for ${path}.${why}`, res.status, !transient)
       }
       const retryAfter = Number(res.headers.get('retry-after'))
       await this.sleep(retryAfter > 0 ? retryAfter * 1000 : BACKOFF_MS[attempt])
