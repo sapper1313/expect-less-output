@@ -126,11 +126,17 @@ describe('EtsySyncer ledger', () => {
     const h = harness((path, q) => (path.endsWith('/ledger-entries') && queries.push(q), empty))
     await h.syncer.run()
     const NOW_SEC = Math.floor(Date.UTC(2026, 5, 10) / 1000)
-    expect(queries[0].max_created).toBe(NOW_SEC)
-    expect(queries[0].min_created).toBe(NOW_SEC - 365 * 86_400)
+    // Etsy refuses a window longer than 31 days, so the year is asked for in pieces that join up.
+    const first = queries.slice()
+    expect(first[0].min_created).toBe(NOW_SEC - 365 * 86_400)
+    expect(first[first.length - 1].max_created).toBe(NOW_SEC)
+    for (const q of first) expect(q.max_created - q.min_created).toBeLessThanOrEqual(2_678_400)
+    for (let i = 1; i < first.length; i++) expect(first[i].min_created).toBe(first[i - 1].max_created)
+    queries.length = 0
     await h.syncer.run()
-    expect(queries[1].min_created).toBe(NOW_SEC - 86_400)
-    expect(queries[1].max_created).toBe(NOW_SEC)
+    expect(queries).toHaveLength(1)
+    expect(queries[0].min_created).toBe(NOW_SEC - 86_400)
+    expect(queries[0].max_created).toBe(NOW_SEC)
   })
   it('still loads orders and reviews when the fee lookup fails', async () => {
     const h = harness((path) => {

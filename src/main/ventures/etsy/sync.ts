@@ -109,31 +109,36 @@ export class EtsySyncer {
     // never blocks orders and reviews: the orders just show no fees until the next run.
     const nowSec = Math.floor(this.d.now() / 1000)
     try {
-      await this.paged(
-        'ledger',
-        async (offset) =>
-          (
-            await client.get<{ results: unknown[] }>(`${base}/payment-account/ledger-entries`, {
-              min_created: Number(store.getState(SF, 'since:ledger') ?? nowSec - 365 * 86_400),
-              max_created: nowSec,
-              limit: PAGE,
-              offset,
-            })
-          ).results,
-        (rows) => {
-          for (const e of rows) {
-            const isFee = /fee/i.test(String(e.description ?? ''))
-            const forReceipt = /receipt/i.test(String(e.reference_type ?? ''))
-            store.addLedger(SF, {
-              id: String(e.entry_id),
-              receiptId: forReceipt && e.reference_id != null ? String(e.reference_id) : null,
-              at: iso(Number(e.create_date)),
-              cents: Number(e.amount),
-              kind: isFee ? 'fee' : 'other',
-            })
-          }
-        },
-      )
+      // Etsy refuses a window longer than 31 days, so walk from the start in 30 day pieces.
+      const from = Number(store.getState(SF, 'since:ledger') ?? nowSec - 365 * 86_400)
+      for (let winStart = from; winStart < nowSec; winStart += 30 * 86_400) {
+        const winEnd = Math.min(winStart + 30 * 86_400, nowSec)
+        await this.paged(
+          `ledger:${winStart}`,
+          async (offset) =>
+            (
+              await client.get<{ results: unknown[] }>(`${base}/payment-account/ledger-entries`, {
+                min_created: winStart,
+                max_created: winEnd,
+                limit: PAGE,
+                offset,
+              })
+            ).results,
+          (rows) => {
+            for (const e of rows) {
+              const isFee = /fee/i.test(String(e.description ?? ''))
+              const forReceipt = /receipt/i.test(String(e.reference_type ?? ''))
+              store.addLedger(SF, {
+                id: String(e.entry_id),
+                receiptId: forReceipt && e.reference_id != null ? String(e.reference_id) : null,
+                at: iso(Number(e.create_date)),
+                cents: Number(e.amount),
+                kind: isFee ? 'fee' : 'other',
+              })
+            }
+          },
+        )
+      }
       this.doneSince('ledger')
       store.setState(SF, 'ledger_error', null)
     } catch (e) {

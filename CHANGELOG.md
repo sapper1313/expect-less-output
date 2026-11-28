@@ -2,6 +2,7 @@
 
 ## 0.21.1 Etsy redirect uses localhost
 
+- Fees: Etsy only allows 31 days per payment ledger request, so ELO now asks in 30 day pieces. Etsy's own reason is added to error messages.
 - Etsy's app settings reject IP addresses, so the Connect Etsy redirect is now `http://localhost:38487/callback`. ELO listens on both 127.0.0.1 and ::1 so it works however the Mac resolves localhost. Register the new address in your Etsy app.
 
 ## 0.21.0 ELS Ventures and Etsy
