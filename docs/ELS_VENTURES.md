@@ -35,6 +35,6 @@ Every call, allowed or refused (including a body that fails the schema), is writ
 ## Etsy facts the code relies on (checked against Etsy's published OpenAPI)
 
 - `x-api-key` is `keystring:shared_secret`.
-- OAuth 2.0 with PKCE (S256). Scopes `listings_r listings_w transactions_r shops_r profile_r`. The redirect address must be registered on the app: `http://127.0.0.1:38487/callback`.
+- OAuth 2.0 with PKCE (S256). Scopes `listings_r listings_w transactions_r shops_r profile_r`. The redirect address must be registered on the app: `http://localhost:38487/callback`.
 - Access tokens last 1 hour. ELO refreshes five minutes early. Refresh tokens last 90 days, so ELO shows "sign in again" if it is idle longer than that.
 - Listing objects have no view count in the published schema. If Etsy sends `views` ELO shows it, otherwise 0.

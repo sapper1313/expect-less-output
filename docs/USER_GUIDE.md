@@ -810,7 +810,7 @@ The phone page only shows numbers. It cannot change anything, connect Etsy or po
 
 ### Connecting the real shop (after Etsy approves the app)
 
-1. In your Etsy developer app, add this exact redirect address: `http://127.0.0.1:38487/callback`
+1. In your Etsy developer app, add this exact redirect address: `http://localhost:38487/callback`
 2. Open ELS Ventures, then Etsy. In the **Etsy connection** box, paste the **Keystring** and the **Shared secret**, then click **Save keys**. They are saved encrypted. ELO never shows them again.
 3. Click **Connect Etsy**. Your browser opens Etsy. Click **Allow access**. Come back to ELO.
 4. The sample data disappears and ELO starts reading your real shop. It checks again about every 20 minutes.

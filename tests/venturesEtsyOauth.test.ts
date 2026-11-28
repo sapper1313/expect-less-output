@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { SecretStore } from '../src/main/services/secrets'
-import { EtsyAuth, ETSY_SCOPES } from '../src/main/ventures/etsy/oauth'
+import { DEFAULT_REDIRECT, EtsyAuth, ETSY_SCOPES } from '../src/main/ventures/etsy/oauth'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,7 +24,7 @@ function make(opts: { now?: () => number; fetch?: typeof fetch; credentials?: ty
     now: opts.now ?? (() => 1_000_000),
     openUrl: (u) => void opened.push(u),
     credentials: () => (opts.credentials === undefined ? CREDS : opts.credentials),
-    redirectUri: 'http://127.0.0.1:38487/callback',
+    redirectUri: 'http://localhost:38487/callback',
     fetch: opts.fetch,
   })
   return { auth, secrets, opened }
@@ -124,7 +124,7 @@ describe('EtsyAuth.accessToken', () => {
           ? tokenResp()
           : new Response(JSON.stringify({ shop_id: 55, shop_name: 'MyShop' }), { status: 200 })) as unknown as typeof fetch
     const secrets = newSecrets()
-    const auth = new EtsyAuth({ secrets, now: () => now.t, openUrl: () => {}, credentials: () => CREDS, redirectUri: 'http://127.0.0.1:38487/callback', fetch: f, onReauth: () => void alerts.push('x') })
+    const auth = new EtsyAuth({ secrets, now: () => now.t, openUrl: () => {}, credentials: () => CREDS, redirectUri: 'http://localhost:38487/callback', fetch: f, onReauth: () => void alerts.push('x') })
     const b = auth.begin()
     await b.finish(new URLSearchParams({ code: 'c', state: b.state }))
     now.t += 3_600_000
@@ -145,7 +145,7 @@ describe('EtsyAuth.accessToken', () => {
       if (down && String(url).includes('/oauth/token')) throw new TypeError('fetch failed')
       return String(url).includes('/oauth/token') ? tokenResp() : new Response(JSON.stringify({ shop_id: 55, shop_name: 'MyShop' }), { status: 200 })
     }) as unknown as typeof fetch
-    const auth = new EtsyAuth({ secrets: newSecrets(), now: () => now.t, openUrl: () => {}, credentials: () => CREDS, redirectUri: 'http://127.0.0.1:38487/callback', fetch: f, onReauth: () => void alerts.push('x') })
+    const auth = new EtsyAuth({ secrets: newSecrets(), now: () => now.t, openUrl: () => {}, credentials: () => CREDS, redirectUri: 'http://localhost:38487/callback', fetch: f, onReauth: () => void alerts.push('x') })
     const b = auth.begin()
     await b.finish(new URLSearchParams({ code: 'c', state: b.state }))
     now.t += 3_600_000
@@ -171,5 +171,30 @@ describe('EtsyAuth.accessToken', () => {
     auth.disconnect()
     expect(secrets.has('ventures.etsy.tokens')).toBe(false)
     expect(auth.status().mode).toBe('not_connected')
+  })
+})
+
+describe('loopback redirect', () => {
+  it('registers localhost, not an IP address', () => {
+    expect(DEFAULT_REDIRECT).toBe('http://localhost:38487/callback')
+  })
+  it('answers on both 127.0.0.1 and ::1 so macOS can use either for localhost', async () => {
+    for (const host of ['127.0.0.1', '[::1]']) {
+      const opened: string[] = []
+      const auth = new EtsyAuth({
+        secrets: newSecrets(),
+        now: () => 1_000_000,
+        openUrl: (u) => void opened.push(u),
+        credentials: () => CREDS,
+        redirectUri: 'http://localhost:38491/callback',
+      })
+      const p = auth.connect()
+      p.catch(() => {})
+      await new Promise((r) => setTimeout(r, 200))
+      const state = new URL(opened[0]).searchParams.get('state')
+      const res = await fetch(`http://${host}:38491/callback?state=wrong-${state}`)
+      expect(res.status).toBe(400)
+      await expect(p).rejects.toThrow('did not start here')
+    }
   })
 })

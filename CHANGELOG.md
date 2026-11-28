@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1 Etsy redirect uses localhost
+
+- Etsy's app settings reject IP addresses, so the Connect Etsy redirect is now `http://localhost:38487/callback`. ELO listens on both 127.0.0.1 and ::1 so it works however the Mac resolves localhost. Register the new address in your Etsy app.
+
 ## 0.21.0 ELS Ventures and Etsy
 
 - **New menu item: ELS Ventures.** A home for storefronts, with Etsy first. Every storefront is a provider with the same pages: Sales (revenue, fees, net shown separately, orders, units, average order, today / 7 days / 30 days / year to date / custom, a revenue chart and top products), Listings (thumbnail, price, views, favorites, quantity, state, search, sort, link to Etsy), Items sold (buyer username only), Listing detail (pictures, description, tags, price history, sales), Reviews (low rating flag for 1 to 3 stars) and Notifications (new orders, reviews, low reviews and buyer messages, with a badge on the menu and on Etsy). Runs on sample data until Etsy approves the app. See `docs/ELS_VENTURES.md` and section 29 of the user guide.

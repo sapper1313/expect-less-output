@@ -8,7 +8,7 @@ export const ETSY_TOKENS_KEY = 'ventures.etsy.tokens'
 export const ETSY_KEYSTRING_KEY = 'ventures.etsy.keystring'
 export const ETSY_SECRET_KEY = 'ventures.etsy.sharedSecret'
 /** Etsy only accepts a redirect address that is registered on the app, so this one is fixed. */
-export const DEFAULT_REDIRECT = 'http://127.0.0.1:38487/callback'
+export const DEFAULT_REDIRECT = 'http://localhost:38487/callback'
 
 const AUTHORIZE = 'https://www.etsy.com/oauth/connect'
 const TOKEN_URL = 'https://api.etsy.com/v3/public/oauth/token'
@@ -58,6 +58,7 @@ const page = (title: string, text: string) =>
 export class EtsyAuth {
   private refreshing: Promise<string> | null = null
   private server: Server | null = null
+  private server6: Server | null = null
   constructor(private d: EtsyAuthDeps) {}
 
   private f = (...a: Parameters<typeof fetch>) => (this.d.fetch ?? fetch)(...a)
@@ -137,6 +138,7 @@ export class EtsyAuth {
   /** Opens the browser and waits for Etsy to send the owner back to the loopback address. */
   async connect(): Promise<{ shopId: string; shopName: string }> {
     this.server?.close()
+    this.server6?.close()
     const b = this.begin()
     const port = Number(new URL(this.redirect).port)
     return new Promise((resolve, reject) => {
@@ -154,17 +156,28 @@ export class EtsyAuth {
           },
         )
       })
+      // macOS may resolve "localhost" to ::1 first, so answer on both loopback addresses.
+      const server6 = createServer(server.listeners('request')[0] as never)
       this.server = server
+      this.server6 = server6
       const timer = setTimeout(() => done(() => reject(new Error('The Etsy sign-in timed out after 5 minutes. Click Connect Etsy to try again.'))), 300_000)
       const done = (fn: () => void) => {
         clearTimeout(timer)
-        server.closeAllConnections?.()
-        server.close()
+        for (const s of [server, server6]) {
+          s.closeAllConnections?.()
+          s.close()
+        }
         this.server = null
+        this.server6 = null
         fn()
       }
       server.on('error', (e) => done(() => reject(e)))
-      server.listen(port, '127.0.0.1', () => this.d.openUrl(b.url))
+      // The IPv6 side is best effort: some Macs have it off.
+      server6.on('error', () => {})
+      server.listen(port, '127.0.0.1', () => {
+        server6.listen(port, '::1', () => this.d.openUrl(b.url))
+        server6.once('error', () => this.d.openUrl(b.url))
+      })
     })
   }
 
