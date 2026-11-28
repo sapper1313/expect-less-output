@@ -5,7 +5,7 @@ import type { HomeSummary } from '@shared/home'
 export function mountDashboard(
   root: ShadowRoot,
   loadSnapshot: (force?: boolean) => Promise<DashboardSnapshot | null>,
-  loadTiles: () => Promise<HomeSummary>,
+  loadTiles: () => Promise<HomeSummary & { etsy?: { net: { cents: number; currency: string }; revenue: { cents: number; currency: string } } | null }>,
   onGo: (where: string) => void,
   loadWeek?: (offset: number) => Promise<WeekMap | null>,
 ): () => void

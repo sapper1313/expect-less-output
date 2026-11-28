@@ -142,16 +142,21 @@ function renderTotals(s) {
   }
 }
 
+// Etsy money for the Home tiles. A dash while Etsy has not answered.
+function etsyMoney(t, key) {
+  const v = t && t.etsy ? t.etsy[key] : null;
+  if (!v) return '-';
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: v.currency || 'USD' }).format(v.cents / 100);
+}
+
 function renderStrip(t, s) {
   const host = clear($('strip'));
   const stage = (key) => (t && t.stages.find((x) => x.key === key)) || { count: 0 };
   const flagged = stage('flagged').count + (s ? s.totals.attention : 0);
   const open = s ? (s.open3d !== undefined ? s.open3d : s.totals.open) : 0;
-  const failed = t && t.badges ? t.badges.queue : 0;
   const nextPost = t && t.upcoming && t.upcoming.find((u) => u.whenUtc);
   const nextTime = nextPost ? new Date(nextPost.whenUtc).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) : '-';
   const nextDay = nextPost ? new Date(nextPost.whenUtc).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' }) : '';
-  const spend = t && t.spend ? '$' + t.spend.total.toFixed(2) : '-';
   const tiles = [
     ['Open slots, next 3 days', String(open), 'schedule', open > 0 ? 'amber' : '', ''],
     ['Scheduled', String(stage('scheduled').count), 'queue', '', ''],
@@ -159,8 +164,8 @@ function renderStrip(t, s) {
     ['Needs a look', String(flagged), s && s.totals.attention > 0 ? 'queue' : 'flagged', flagged > 0 ? 'bad' : '', ''],
     ['Views, last 7 days', s && s.stats ? fmtNum(s.stats.views) : '-', 'stats', '', ''],
     [nextPost ? 'Next post, ' + nextDay : 'Next post', nextTime, 'queue', '', nextPost ? nextPost.brandName : ''],
-    ['Failed or retrying', String(failed), 'queue', failed > 0 ? 'bad' : '', ''],
-    ['AI spend this month', spend, 'spend', '', '']
+    ['Etsy Net Revenue', etsyMoney(t, 'net'), 'ventures', '', 'Year to date, after Etsy fees'],
+    ['Etsy Total Sales', etsyMoney(t, 'revenue'), 'ventures', '', 'Year to date, before fees']
   ];
   for (const [label, n, go, tone, tip] of tiles) {
     const b = e('button', 'glass tile-btn ' + tone);

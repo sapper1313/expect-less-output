@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.3 Home shows Etsy, Posted Videos matches Analytics
+
+- Home: the last two tiles are now **Etsy Net Revenue** and **Etsy Total Sales** (year to date). They replace "Failed or retrying" and "AI spend this month". Clicking one opens ELS Ventures. Failed posts still show in the Queue badge and AI spend is still on Financial.
+- Posted Videos: a posted video no longer disappears from the list when its file is cleaned up, so its views count again. "Include videos posted outside ELO" is now on by default, so the totals match Analytics (all time).
+
 ## 0.21.2 beth can publish Etsy listings
 
 - New route `POST /v1/ventures/etsy/listings/{id}/activate` (MCP tool `activate_etsy_listing`) for beth and the owner. It publishes a draft that was made through the draft route and is still a draft on Etsy. Every call is audited. Etsy's own message is returned if Etsy refuses.

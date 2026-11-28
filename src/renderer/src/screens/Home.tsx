@@ -21,6 +21,7 @@ const TILE_TARGET: Record<string, GoTarget> = {
   stats: { screen: 'stats' },
   flagged: { screen: 'aiStudio', studioTab: 'flagged' },
   spend: { screen: 'financial' },
+  ventures: { screen: 'ventures' },
 }
 
 /** Home: every number in one colorful place. Pipeline strip, last 7 days, best videos, channels, week map. Read only. */
@@ -38,7 +39,15 @@ export function Home({ go }: { go: (t: GoTarget) => void }) {
     const stop = mountDashboard(
       root,
       (force?: boolean) => (force ? api.dashboard.refresh() : api.dashboard.snapshot()),
-      () => api.home.summary(),
+      async () => {
+        const summary = await api.home.summary()
+        // Etsy, year to date. If Etsy does not answer, the tiles show a dash.
+        const etsy = await api.ventures.dashboard('etsy', 'ytd').then(
+          (d) => ({ net: d.net, revenue: d.revenue }),
+          () => null,
+        )
+        return { ...summary, etsy }
+      },
       (where) => goRef.current(TILE_TARGET[where] ?? { screen: 'home' }),
       (offset: number) => api.dashboard.week(offset),
     )

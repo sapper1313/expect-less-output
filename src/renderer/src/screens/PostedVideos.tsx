@@ -82,7 +82,8 @@ const sum = (chips: Chip[], k: keyof StatsNumbers): number | null => {
 /** Every video that is live. Sort by clicking a heading. Filter by channel, platform, kind and date. */
 export function PostedVideos() {
   const { toast } = useApp()
-  const [outside, setOutside] = useState(false)
+  // On by default so the totals match Analytics, which always counts videos posted outside ELO.
+  const [outside, setOutside] = useState(true)
   const [brandId, setBrandId] = useState<number | null>(null)
   const [platform, setPlatform] = useState<Platform | ''>('')
   const [kind, setKind] = useState<Kind | 'all'>('all')

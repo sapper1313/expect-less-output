@@ -44,9 +44,9 @@ export function Dashboard({ data, storefront, onOpenListing }: { data: VenturesD
       {d && (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Tile label="Etsy Total Sales" value={money(d.revenue.cents, d.revenue.currency)} />
+            <Tile label="Revenue" value={money(d.revenue.cents, d.revenue.currency)} />
             <Tile label="Fees" value={money(d.fees.cents, d.fees.currency)} />
-            <Tile label="Etsy Net Revenue" value={money(d.net.cents, d.net.currency)} hint="Total sales minus fees" />
+            <Tile label="Net" value={money(d.net.cents, d.net.currency)} hint="Revenue minus fees" />
             <Tile label="Orders" value={String(d.orders)} />
             <Tile label="Units sold" value={String(d.units)} />
             <Tile label="Average order" value={money(d.averageOrder.cents, d.averageOrder.currency)} />
