@@ -5,6 +5,7 @@ import {
   DraftOut,
   DraftParams,
   UpdateDraftBody,
+  ActivateOut,
   ActivityOut,
   ActivityQuery,
   AddSkillBody,
@@ -549,7 +550,7 @@ export const ROUTES: RouteDef[] = [
     path: '/v1/ventures/etsy/drafts',
     summary: 'Create a draft Etsy listing (title, description, tags, price, images, digital file).',
     description:
-      'Only the beth bot token and the owner token may call this. The listing is always a draft: there is no way to activate it from here, a person does that on Etsy. Limits: title up to 140 characters, up to 13 tags of up to 20 characters, price at least 20 cents, up to 10 images, one optional digital file. Images are file paths inside the Media Root (or the ventures-uploads folder in the ELO data folder) or public https links, picture types only, up to 20 MB each; the digital file is a file path in those same folders, up to 20 MB. Anything else is refused with 400. Send taxonomyId (the Etsy category) unless a default is set, and shippingProfileId for a physical item. While no Etsy shop is connected the draft is kept in ELO as pending and sent after the shop is connected (pending is true in the answer). Every call is logged with who, what and when.',
+      'Only the beth bot token and the owner token may call this. The listing is always a draft. To publish it, call activate_etsy_listing. Limits: title up to 140 characters, up to 13 tags of up to 20 characters, price at least 20 cents, up to 10 images, one optional digital file. Images are file paths inside the Media Root (or the ventures-uploads folder in the ELO data folder) or public https links, picture types only, up to 20 MB each; the digital file is a file path in those same folders, up to 20 MB. Anything else is refused with 400. Send taxonomyId (the Etsy category) unless a default is set, and shippingProfileId for a physical item. While no Etsy shop is connected the draft is kept in ELO as pending and sent after the shop is connected (pending is true in the answer). Every call is logged with who, what and when.',
     body: DraftListingBody,
     response: DraftOut,
     success: 201,
@@ -568,6 +569,19 @@ export const ROUTES: RouteDef[] = [
     response: DraftOut,
     success: 200,
     tool: 'update_etsy_draft',
+    bot: true,
+  },
+  {
+    id: 'activateEtsyListing',
+    method: 'POST',
+    path: '/v1/ventures/etsy/listings/{id}/activate',
+    summary: 'Publish a draft Etsy listing that was made through the draft route.',
+    description:
+      'Only the beth bot token and the owner token may call this. It sets the listing to active on Etsy, which charges the Etsy listing fee ($0.20). Only a listing that was made through the draft route and is still a draft on Etsy can be activated: anything else is refused with 403 drafts_only, and a draft that is still waiting for the shop to be connected is refused with 409. If Etsy refuses (for example a payment or billing problem), the answer is 502 with the message Etsy gave, so it can be reported as it is. Every call is logged with who, what and when. Returns the listing id, its state and the Etsy link.',
+    params: DraftParams,
+    response: ActivateOut,
+    success: 200,
+    tool: 'activate_etsy_listing',
     bot: true,
   },
   {

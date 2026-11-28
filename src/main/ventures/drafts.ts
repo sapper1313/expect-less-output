@@ -32,6 +32,8 @@ export interface DraftClient {
   /** With `existingListingId` it only finishes the pictures and file of a listing that already exists. */
   createDraft(shopId: string, fields: DraftFields, existingListingId?: string): Promise<{ listingId: string }>
   updateDraft(shopId: string, listingId: string, fields: DraftChange): Promise<void>
+  /** Publishes a draft (state active). This is what charges Etsy's listing fee. */
+  activateListing(shopId: string, listingId: string): Promise<void>
   /** Etsy's own answer for a listing's state (the local copy can be 20 minutes old). */
   listingState(listingId: string): Promise<string | null>
 }
@@ -48,6 +50,12 @@ export interface DraftDeps {
   checkFiles?: (f: { images: string[]; digitalFile?: string }) => Promise<void>
 }
 
+export interface ActivateResult {
+  id: string
+  state: 'active'
+  url: string
+}
+
 export interface DraftResult {
   id: string
   state: 'draft'
@@ -57,7 +65,7 @@ export interface DraftResult {
 const who = (c: Caller) => (c.kind === 'owner' ? 'josh' : c.actor)
 
 /**
- * B.E.T.H.'s write access to Etsy: create and change drafts, nothing else. Every call, allowed or refused, is logged
+ * B.E.T.H.'s write access to Etsy: create and change drafts, and publish a draft she made. Every call, allowed or refused, is logged
  * with who, what and when. File paths and file contents are never logged, only the names of the fields.
  */
 export class DraftService {
@@ -158,11 +166,13 @@ export class DraftService {
         try {
           const { listingId } = await live.client.createDraft(live.shopId, f)
           this.d.store.upsertListing(SF, { ...this.localListing(listingId, input), url: `https://www.etsy.com/listing/${listingId}` })
+          this.d.store.markDraftMade(SF, listingId)
           this.log(caller, 'ventures.draft.create', listingId, fields, false)
           return { id: listingId, state: 'draft', pending: false }
         } catch (e) {
           if (!(e instanceof PartialDraftError)) throw e
           // The listing exists on Etsy. Keep it so a retry only finishes the pictures and never makes a second one.
+          this.d.store.markDraftMade(SF, e.listingId)
           const localId = this.queueCreate({ ...input, etsyId: e.listingId } as DraftListingInput)
           this.log(caller, 'ventures.draft.create', e.listingId, fields, true)
           return { id: localId, state: 'draft', pending: true }
@@ -213,6 +223,33 @@ export class DraftService {
     })
   }
 
+  /**
+   * Publishes a draft. Only a listing that was made through the draft route may be published, and only while Etsy
+   * itself says it is still a draft. Publishing charges Etsy's listing fee. If Etsy refuses, its message is passed on.
+   */
+  async activate(caller: Caller, id: string): Promise<ActivateResult> {
+    const target = `etsy listing ${id} activate`
+    return this.guard(caller, target, async () => {
+      this.requireOperator(caller, target)
+      if (id.startsWith('pending-')) throw new AgentError(409, 'conflict', 'That draft is still waiting for the Etsy shop to be connected. Try again after it has been sent.')
+      if (!this.d.store.isDraftMade(SF, id)) this.deny(caller, target, 'drafts_only', 'Only listings made through the draft route can be activated here.')
+      const live = this.d.live()
+      if (!live) throw new AgentError(409, 'conflict', 'No Etsy shop is connected, so nothing can be activated.')
+      if ((await live.client.listingState(id)) !== 'draft') this.deny(caller, target, 'drafts_only', 'Only listings that are drafts on Etsy can be activated.')
+      try {
+        await live.client.activateListing(live.shopId, id)
+      } catch (e) {
+        // Etsy's own words, so beth can report a payment or billing problem as it is.
+        throw new AgentError(502, 'server_error', e instanceof Error ? e.message : 'Etsy refused to activate the listing.')
+      }
+      const url = `https://www.etsy.com/listing/${id}`
+      const cached = this.d.store.getListing(SF, id)
+      if (cached) this.d.store.upsertListing(SF, { ...cached, state: 'active', url })
+      this.d.audit.write({ actor: who(caller), action: 'ventures.listing.activate', target: `etsy listing ${id}`, after: { state: 'active' } })
+      return { id, state: 'active', url }
+    })
+  }
+
   /** Sends everything that was waiting, always as drafts. A failure keeps the item and records why. */
   async pushPending(): Promise<{ pushed: number; failed: number }> {
     const live = this.d.live()
@@ -224,7 +261,8 @@ export class DraftService {
         if (p.kind === 'create') {
           const f = this.toFields(p.payload)
           if (!f) throw new Error('This draft needs a category. Set a default category or send taxonomyId.')
-          await live.client.createDraft(live.shopId, f, p.payload.etsyId)
+          const made = await live.client.createDraft(live.shopId, f, p.payload.etsyId)
+          this.d.store.markDraftMade(SF, made.listingId)
           this.d.store.deleteListing(SF, p.targetId)
         } else {
           const state = await live.client.listingState(p.targetId)

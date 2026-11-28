@@ -115,6 +115,15 @@ export class VentureStore {
     })()
   }
 
+  // ---------- listings made through the draft route ----------
+
+  markDraftMade(storefront: string, listingId: string): void {
+    this.db.prepare('INSERT OR IGNORE INTO venture_beth_drafts (storefront, listing_id, created_at) VALUES (?, ?, ?)').run(storefront, listingId, new Date().toISOString())
+  }
+  isDraftMade(storefront: string, listingId: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM venture_beth_drafts WHERE storefront = ? AND listing_id = ?').get(storefront, listingId)
+  }
+
   // ---------- pending drafts ----------
 
   addPending(storefront: string, kind: 'create' | 'update', targetId: string, payload: unknown): number {

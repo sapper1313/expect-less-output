@@ -477,6 +477,12 @@ export const HANDLERS: Record<string, (c: Ctx) => unknown | Promise<unknown>> = 
     return d.update(caller, params.id, body)
   },
 
+  activateEtsyListing: async ({ s, params, caller }) => {
+    const d = s.ventureDrafts?.()
+    if (!d) throw new AgentError(404, 'not_found', 'ELS Ventures is not available.')
+    return d.activate(caller, params.id)
+  },
+
   setPostThumbnail: ({ s, params, body, caller }) => agentSetThumbnail(s, params.id, body, caller),
 
   cancelPost: ({ s, params, caller }) => postOut(operatorCancel(s, params.id, caller)),

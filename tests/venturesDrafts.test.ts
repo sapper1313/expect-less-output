@@ -12,7 +12,7 @@ const owner = { kind: 'owner', actor: 'josh' } as any
 
 const input = { title: 'Weekly Planner', description: 'A planner', tags: ['planner', 'printable'], priceCents: 600, images: [], taxonomyId: 1234 }
 
-function setup(live: boolean, opts: { etsyState?: () => string | null; checkFiles?: (f: any) => Promise<void>; createImpl?: DraftClient['createDraft'] } = {}) {
+function setup(live: boolean, opts: { etsyState?: () => string | null; checkFiles?: (f: any) => Promise<void>; createImpl?: DraftClient['createDraft']; activateError?: Error } = {}) {
   const store = new VentureStore(makeEnv().db)
   const audits: any[] = []
   const calls: Array<{ kind: string; shopId: string; id?: string; fields: any }> = []
@@ -20,6 +20,10 @@ function setup(live: boolean, opts: { etsyState?: () => string | null; checkFile
     createDraft: opts.createImpl ?? (async (shopId, fields, existing) => (calls.push({ kind: 'create', shopId, id: existing, fields }), { listingId: existing ?? '9001' })),
     listingState: async () => (opts.etsyState ? opts.etsyState() : 'draft'),
     updateDraft: async (shopId, id, fields) => void calls.push({ kind: 'update', shopId, id, fields }),
+    activateListing: async (shopId, id) => {
+      calls.push({ kind: 'activate', shopId, id, fields: {} })
+      if (opts.activateError) throw opts.activateError
+    },
   }
   const svc = new DraftService({
     store,
@@ -106,7 +110,7 @@ describe('DraftService', () => {
     // Same store and pending rows, now with a connected shop.
     const svc2 = new DraftService({
       store,
-      live: () => ({ client: { createDraft: async (s, f) => (live.calls.push({ kind: 'create', shopId: s, fields: f }), { listingId: '9100' }), updateDraft: async () => {}, listingState: async () => 'draft' }, shopId: '55' }),
+      live: () => ({ client: { createDraft: async (s, f) => (live.calls.push({ kind: 'create', shopId: s, fields: f }), { listingId: '9100' }), updateDraft: async () => {}, listingState: async () => 'draft', activateListing: async () => {} }, shopId: '55' }),
       audit: { write: () => {} },
       defaultTaxonomy: () => null,
       defaultShippingProfile: () => null,
@@ -121,7 +125,7 @@ describe('DraftService', () => {
   it('keeps a pending draft and notes why when Etsy has no category for it', async () => {
     const { svc, store } = setup(false)
     await svc.create(beth, { ...input, taxonomyId: undefined })
-    const svc2 = new DraftService({ store, live: () => ({ client: { createDraft: async () => ({ listingId: '1' }), updateDraft: async () => {}, listingState: async () => 'draft' }, shopId: '55' }), audit: { write: () => {} }, defaultTaxonomy: () => null, defaultShippingProfile: () => null })
+    const svc2 = new DraftService({ store, live: () => ({ client: { createDraft: async () => ({ listingId: '1' }), updateDraft: async () => {}, listingState: async () => 'draft', activateListing: async () => {} }, shopId: '55' }), audit: { write: () => {} }, defaultTaxonomy: () => null, defaultShippingProfile: () => null })
     expect(await svc2.pushPending()).toEqual({ pushed: 0, failed: 1 })
   })
   it('never writes file contents or paths of secrets into the log', async () => {
@@ -168,7 +172,7 @@ describe('draft safety after review', () => {
     const updates: string[] = []
     const svc2 = new DraftService({
       store,
-      live: () => ({ client: { createDraft: async () => ({ listingId: '1' }), updateDraft: async (_s, id) => void updates.push(id), listingState: async () => 'active' }, shopId: '55' }),
+      live: () => ({ client: { createDraft: async () => ({ listingId: '1' }), updateDraft: async (_s, id) => void updates.push(id), listingState: async () => 'active', activateListing: async () => {} }, shopId: '55' }),
       audit: { write: (e) => void audits.push(e) },
       defaultTaxonomy: () => null,
       defaultShippingProfile: () => null,
@@ -195,7 +199,7 @@ describe('draft safety after review', () => {
     failFirst = false
     const svc2 = new DraftService({
       store,
-      live: () => ({ client: { createDraft: createImpl, updateDraft: async () => {}, listingState: async () => 'draft' }, shopId: '55' }),
+      live: () => ({ client: { createDraft: createImpl, updateDraft: async () => {}, listingState: async () => 'draft', activateListing: async () => {} }, shopId: '55' }),
       audit: { write: () => {} },
       defaultTaxonomy: () => null,
       defaultShippingProfile: () => null,
@@ -212,7 +216,7 @@ describe('draft safety after review', () => {
     }
     const { svc, store } = setup(true, { createImpl })
     await svc.create(beth, input)
-    const svc2 = new DraftService({ store, live: () => ({ client: { createDraft: createImpl, updateDraft: async () => {}, listingState: async () => 'draft' }, shopId: '55' }), audit: { write: () => {} }, defaultTaxonomy: () => null, defaultShippingProfile: () => null })
+    const svc2 = new DraftService({ store, live: () => ({ client: { createDraft: createImpl, updateDraft: async () => {}, listingState: async () => 'draft', activateListing: async () => {} }, shopId: '55' }), audit: { write: () => {} }, defaultTaxonomy: () => null, defaultShippingProfile: () => null })
     await svc2.pushPending()
     await svc2.pushPending()
     expect(store.listPending('etsy')[0].payload.etsyId).toBe('9006')
@@ -292,5 +296,72 @@ describe('etsyDraftClient fields and files', () => {
     const root = mkdtempSync(join(tmpdir(), 'elo-big-'))
     writeFileSync(join(root, 'big.png'), Buffer.alloc(21 * 1024 * 1024))
     await expect(checkFilesIn(() => [root])({ images: [join(root, 'big.png')] })).rejects.toThrow()
+  })
+})
+
+describe('DraftService.activate', () => {
+  it('lets beth publish a draft she made, logs it, and returns the id, state and Etsy link', async () => {
+    const { svc, audits, calls, store } = setup(true)
+    await svc.create(beth, input)
+    const r = await svc.activate(beth, '9001')
+    expect(r).toEqual({ id: '9001', state: 'active', url: 'https://www.etsy.com/listing/9001' })
+    expect(calls.filter((c) => c.kind === 'activate')).toEqual([{ kind: 'activate', shopId: '55', id: '9001', fields: {} }])
+    expect(store.getListing('etsy', '9001')?.state).toBe('active')
+    expect(audits.at(-1)).toMatchObject({ actor: 'beth', action: 'ventures.listing.activate', target: 'etsy listing 9001' })
+  })
+  it('lets the owner publish too', async () => {
+    const { svc } = setup(true)
+    await svc.create(beth, input)
+    expect((await svc.activate(owner, '9001')).state).toBe('active')
+  })
+  it('refuses another bot', async () => {
+    const { svc, audits, calls } = setup(true)
+    await svc.create(beth, input)
+    const e = (await svc.activate(other, '9001').catch((x) => x)) as AgentError
+    expect(e.status).toBe(403)
+    expect(calls.some((c) => c.kind === 'activate')).toBe(false)
+    expect(audits.at(-1).action).toBe('api.denied')
+  })
+  it('refuses a draft that was not made through the draft route', async () => {
+    const { svc, store, calls } = setup(true)
+    store.upsertListing('etsy', cached({ id: '555', state: 'draft' }))
+    const e = (await svc.activate(beth, '555').catch((x) => x)) as AgentError
+    expect(e.status).toBe(403)
+    expect(e.code).toBe('drafts_only')
+    expect(calls.some((c) => c.kind === 'activate')).toBe(false)
+  })
+  it('refuses a listing that is not a draft on Etsy right now', async () => {
+    let state: string | null = 'draft'
+    const { svc, calls } = setup(true, { etsyState: () => state })
+    await svc.create(beth, input)
+    state = 'active'
+    const e = (await svc.activate(beth, '9001').catch((x) => x)) as AgentError
+    expect(e.code).toBe('drafts_only')
+    expect(calls.some((c) => c.kind === 'activate')).toBe(false)
+  })
+  it('refuses a pending draft and says to wait for the shop', async () => {
+    const { svc } = setup(false)
+    const r = await svc.create(beth, input)
+    const e = (await svc.activate(beth, r.id).catch((x) => x)) as AgentError
+    expect(e.status).toBe(409)
+  })
+  it('hands back Etsy\'s own message when Etsy refuses', async () => {
+    const { svc, audits } = setup(true, { activateError: new Error('Etsy answered 400 for /v3/x. Billing problem.') })
+    await svc.create(beth, input)
+    const e = (await svc.activate(beth, '9001').catch((x) => x)) as AgentError
+    expect(e.status).toBe(502)
+    expect(e.message).toContain('Billing problem.')
+    expect(audits.at(-1).action).toBe('api.denied')
+  })
+  it('remembers drafts that were sent after the shop was connected', async () => {
+    const h = setup(false)
+    await h.svc.create(beth, input)
+    const live = setup(true)
+    // same store: switch to a live service over the same database
+    const svc2 = new DraftService({ store: h.store, live: () => ({ client: { createDraft: async () => ({ listingId: '4242' }), listingState: async () => 'draft', updateDraft: async () => {}, activateListing: async () => {} }, shopId: '55' }), audit: { write: () => {} }, defaultTaxonomy: () => null, defaultShippingProfile: () => null })
+    void live
+    await svc2.pushPending()
+    h.store.upsertListing('etsy', cached({ id: '4242', state: 'draft' }))
+    expect((await svc2.activate(beth, '4242')).state).toBe('active')
   })
 })

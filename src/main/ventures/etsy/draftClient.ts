@@ -20,7 +20,7 @@ const form = (f: DraftChange & Partial<Pick<DraftFields, 'taxonomyId'>>): URLSea
   if (f.taxonomyId !== undefined) p.set('taxonomy_id', String(f.taxonomyId))
   if (f.shippingProfileId !== undefined) p.set('shipping_profile_id', String(f.shippingProfileId))
   if (f.tags !== undefined) p.set('tags', f.tags.join(','))
-  // Never `state`: Etsy makes new listings drafts, and nothing here may publish one.
+  // Never `state` here: Etsy makes new listings drafts. Publishing only happens in activateListing.
   return p
 }
 
@@ -153,6 +153,10 @@ export function etsyDraftClient(client: EtsyClient, opts: DraftClientOpts = { ro
     },
     async updateDraft(shopId, listingId, f) {
       await client.send('PATCH', `/v3/application/shops/${shopId}/listings/${listingId}`, form(f))
+    },
+    async activateListing(shopId, listingId) {
+      // The only place a listing is ever published. DraftService decides when this may be called.
+      await client.send('PATCH', `/v3/application/shops/${shopId}/listings/${listingId}`, new URLSearchParams({ state: 'active' }))
     },
     async listingState(listingId) {
       const r = await client.get<{ state?: string }>(`/v3/application/listings/${listingId}`)

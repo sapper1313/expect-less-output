@@ -48,12 +48,13 @@ async function connect(env: Record<string, string>) {
 const text = (r: any): string => r.content.map((c: any) => c.text).join('')
 
 describe('MCP server', () => {
-  it('lists exactly the forty tools with descriptions and typed inputs', async () => {
+  it('lists exactly the forty-one tools with descriptions and typed inputs', async () => {
     const a = await makeAgentEnv()
     closers.push(a.close)
     const c = await connect({ ELO_API_URL: a.base, ELO_API_TOKEN: a.token })
     const { tools } = await c.listTools()
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'activate_etsy_listing',
       'add_bible_skill',
       'add_upcoming',
       'cancel_post',

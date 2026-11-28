@@ -18,7 +18,7 @@ Each storefront is a provider in `src/main/ventures/registry.ts` with the same r
 
 ## B.E.T.H.: draft listings
 
-Both routes need the beth token (or the owner token). Drafts only: there is no `state` field and a listing that is not a draft is refused with 403 `drafts_only`.
+Both routes need the beth token (or the owner token). Create and change are drafts only: there is no `state` field and a listing that is not a draft is refused with 403 `drafts_only`. Publishing is its own route, below.
 
 - `POST /v1/ventures/etsy/drafts` (MCP tool `create_etsy_draft`)
   - Body: `title` (up to 140 characters), `description`, `tags` (up to 13, each up to 20 characters, letters, numbers, spaces, hyphens and apostrophes only), `priceCents` (at least 20), `images` (up to 10), optional `digitalFile`, optional `quantity`, optional `taxonomyId` (the Etsy category), optional `shippingProfileId` (needed for a physical item).
@@ -29,6 +29,8 @@ Both routes need the beth token (or the owner token). Drafts only: there is no `
 Send `taxonomyId` on a new draft, or save a default category (and shipping profile) in ELS Ventures, Etsy, Drafts from beth. Without one the draft stays pending and the reason shows in that same box.
 
 If the draft was made on Etsy but a picture did not upload, ELO keeps the Etsy listing id and a retry only finishes the pictures. It never makes a second listing.
+
+- `POST /v1/ventures/etsy/listings/{id}/activate` (MCP tool `activate_etsy_listing`): publishes a draft (sets the state to active on Etsy, which charges the $0.20 listing fee). Allowed for beth and the owner. It only works on a listing that was made through the draft route (ELO remembers those ids) and that Etsy says is still a draft right now. Anything else is refused with 403 `drafts_only`; a draft still waiting for the shop is refused with 409. If Etsy refuses (for example a payment or billing problem) the answer is 502 with Etsy's own message so beth can report it. Answer: `{ "id": "...", "state": "active", "url": "https://www.etsy.com/listing/..." }`. Logged as `ventures.listing.activate`.
 
 Every call, allowed or refused (including a body that fails the schema), is written to the audit log (`ventures.draft.create`, `ventures.draft.update`, `api.denied`) with who, what and when. File paths and file contents are never logged.
 

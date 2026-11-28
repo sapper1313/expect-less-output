@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.2 beth can publish Etsy listings
+
+- New route `POST /v1/ventures/etsy/listings/{id}/activate` (MCP tool `activate_etsy_listing`) for beth and the owner. It publishes a draft that was made through the draft route and is still a draft on Etsy. Every call is audited. Etsy's own message is returned if Etsy refuses.
+- Home Sales tiles renamed Etsy Total Sales and Etsy Net Revenue. Fee lookup fixed (30 day windows).
+
 ## 0.21.1 Etsy redirect uses localhost
 
 - Fees: Etsy only allows 31 days per payment ledger request, so ELO now asks in 30 day pieces. Etsy's own reason is added to error messages.

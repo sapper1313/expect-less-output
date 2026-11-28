@@ -271,6 +271,7 @@ export const UpdateDraftBody = z
   .refine((b) => Object.keys(b).length > 0, { message: 'Send at least one field to change.' })
 export const DraftParams = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) })
 export const DraftOut = z.object({ id: z.string(), state: z.literal('draft'), pending: z.boolean() })
+export const ActivateOut = z.object({ id: z.string(), state: z.literal('active'), url: z.string() })
 export type DraftListingInput = z.infer<typeof DraftListingBody>
 export type UpdateDraftInput = z.infer<typeof UpdateDraftBody>
 
