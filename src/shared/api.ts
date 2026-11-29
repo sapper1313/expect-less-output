@@ -397,6 +397,22 @@ export interface Api {
     saveDraftDefaults(v: { taxonomyId: number | null; shippingProfileId: number | null }): Promise<void>
     pendingDrafts(): Promise<Array<{ id: string; kind: 'create' | 'update'; title: string; error: string | null }>>
   }
+  /** Sharing Etsy listings as photo posts on Facebook Pages. Lives in ELS Ventures. Owner only. */
+  ventureFacebook: {
+    settings(): Promise<import('./venturesFacebook').FbSettings>
+    setSettings(patch: Partial<import('./venturesFacebook').FbSettings>): Promise<import('./venturesFacebook').FbSettings>
+    /** Every brand that has a Facebook Page connected. Any of them can be ticked. */
+    pages(): Promise<import('./venturesFacebook').FbPageChoice[]>
+    list(): Promise<import('./venturesFacebook').FbPostRow[]>
+    forListing(listingId: string): Promise<import('./venturesFacebook').FbPostRow[]>
+    /** Ticking Pages for a listing. Your word that it is family safe; the word list and held products still apply. */
+    share(listingId: string, brandIds: number[]): Promise<import('./venturesFacebook').FbPostRow[]>
+    approve(id: number, caption?: string): Promise<import('./venturesFacebook').FbPostRow>
+    skip(id: number): Promise<import('./venturesFacebook').FbPostRow>
+    retry(id: number): Promise<import('./venturesFacebook').FbPostRow>
+    /** Runs the posting check now instead of waiting a minute. Returns how many went out. */
+    runNow(): Promise<number>
+  }
   amazon: {
     /** This channel's tracking id and lines, and why lists cannot run for it yet (null when they can). */
     channel(brandId: number): Promise<AmazonChannelSettings & { blocked: string | null; stream: boolean }>

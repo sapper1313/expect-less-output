@@ -171,6 +171,35 @@ export class GraphClient {
     return json
   }
 
+  /** One write with a file attached (a photo from this Mac). Sent once, never repeated. */
+  async postFile<T = any>(
+    path: string,
+    params: Record<string, string | number | boolean | undefined>,
+    file: { field: string; name: string; bytes: Uint8Array; type: string },
+    token?: string,
+  ): Promise<T> {
+    const form = new FormData()
+    for (const [k, v] of Object.entries(params)) if (v !== undefined) form.append(k, String(v))
+    form.append(file.field, new Blob([file.bytes as BlobPart], { type: file.type }), file.name)
+    const headers: Record<string, string> = {}
+    if (token) headers.Authorization = `Bearer ${token}`
+    let res: Response
+    try {
+      res = await this.f(`${this.d.urls.graph}${path}`, { method: 'POST', headers, body: form })
+    } catch (err) {
+      if (isNetworkError(err)) throw new MetaApiError(`Could not reach Meta: ${describeNetworkError(err)}`, 'transient', 0, 0)
+      throw err
+    }
+    let json: any = null
+    try {
+      json = await res.json()
+    } catch {
+      // not JSON
+    }
+    if (!res.ok || json?.error) throw classifyMetaError(res.status, json)
+    return json
+  }
+
   get<T = any>(
     path: string,
     params: Record<string, string | number | boolean | undefined> = {},

@@ -1,8 +1,9 @@
 import { useFetch, type VenturesData } from '../useVentures'
 import { COPY } from '@shared/copy'
 import { Card, LinkOut, Note, Tile, money, when } from '../kit'
+import { ShareOnFacebook, type FacebookApi } from '../FacebookCards'
 
-export function ListingDetail({ data, storefront, id, onBack }: { data: VenturesData; storefront: string; id: string; onBack: () => void }) {
+export function ListingDetail({ data, storefront, id, onBack, facebook }: { data: VenturesData; storefront: string; id: string; onBack: () => void; facebook?: FacebookApi }) {
   const { data: l, error } = useFetch(() => data.listing(storefront, id), [storefront, id])
   return (
     <div className="space-y-4">
@@ -44,6 +45,7 @@ export function ListingDetail({ data, storefront, id, onBack }: { data: Ventures
               ))}
             </div>
           </Card>
+          {facebook && l.state === 'active' && <ShareOnFacebook fb={facebook} listingId={id} />}
           <Card title="Price history">
             <ul className="divide-y divide-line text-[13px]">
               {l.priceHistory.map((p, i) => (

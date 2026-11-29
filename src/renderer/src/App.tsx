@@ -350,6 +350,7 @@ function Shell() {
         {screen === 'ventures' && (
           <VenturesLayout
             data={api.ventures}
+            facebook={api.ventureFacebook}
             onUnreadChange={reloadVentures}
             extra={(id) => (
               <>

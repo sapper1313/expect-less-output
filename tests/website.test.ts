@@ -186,7 +186,7 @@ describe('WebsiteService with a real git repository', () => {
       tagline: 'Big builds',
       description: 'Two sisters build big things.',
       youtubeChannelId: 'UCmia',
-      links: { tiktok: 'https://www.tiktok.com/@mia' },
+      links: { tiktok: 'https://www.tiktok.com/@mia', etsy: 'https://expectlessmedia.etsy.com' },
     })
     r = await svc.publish()
     expect(r.added).toEqual([expect.stringMatching(/Mia/)])
@@ -196,6 +196,7 @@ describe('WebsiteService with a real git repository', () => {
     expect(e.status).toBe('live')
     expect(e.heroImage).toBe('/brand/mia-chloe-hero.png')
     expect(e.links.tiktok).toBe('https://www.tiktok.com/@mia')
+    expect(e.links.etsy).toBe('https://expectlessmedia.etsy.com')
     expect(e.links.youtube).toBe('https://www.youtube.com/channel/UCmia')
     const check = join(root, 'check2')
     git(root, 'clone', '-q', origin, check)
@@ -270,6 +271,7 @@ describe('WebsiteService with a real git repository', () => {
     expect(() =>
       svc.saveProfile(ids['clock-out-early'], { links: { tiktok: 'http://x' } }),
     ).toThrow(/https/)
+    expect(() => svc.saveProfile(ids['clock-out-early'], { links: { etsy: 'http://x' } })).toThrow(/etsy link/)
     expect(() => svc.saveProfile(ids['clock-out-early'], { accent: 'red' })).toThrow(/color/)
   })
 })

@@ -17,13 +17,14 @@ export interface SiteEntry {
   [extra: string]: unknown
 }
 
-export type SiteLinkKey = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'bluesky'
+export type SiteLinkKey = 'youtube' | 'tiktok' | 'instagram' | 'facebook' | 'bluesky' | 'etsy'
 export const SITE_LINK_KEYS: SiteLinkKey[] = [
   'youtube',
   'tiktok',
   'instagram',
   'facebook',
   'bluesky',
+  'etsy',
 ]
 
 export interface WebsiteProfile {

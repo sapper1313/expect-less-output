@@ -838,3 +838,21 @@ New orders, new reviews, low reviews and new messages are also sent to your Tele
 beth can create and change draft listings on Etsy. New listings are always made as drafts. beth can then publish a draft she made (this charges Etsy's $0.20 listing fee for each one). She cannot publish a listing she did not make, and she cannot publish anything that is not a draft. If Etsy refuses, for example over a payment problem, she is given Etsy's message. Every change beth makes is written in the audit log with who, what and when. Until the shop is connected, her drafts wait inside ELO (they show on the Listings page with an id that starts with `pending-`) and are sent to Etsy after you connect. The bot steps are in `docs/ELS_VENTURES.md`.
 
 In the **Drafts from beth** box you can save a default category number and shipping profile number (you find both on Etsy). The box also lists drafts that are waiting, and says why one is stuck. beth can only use pictures and files from your Media Root (or the `ventures-uploads` folder inside ELO's data folder).
+
+## 30. Sharing Etsy listings on Facebook Pages (0.22.0)
+
+This is inside ELS Ventures. It does not touch your videos or the Queue.
+
+1. Open ELS Ventures, then the **Facebook** tab.
+2. Under **Pages used when a listing does not name any**, tick the Pages you want by default. Any channel that has a Facebook Page connected shows up. If none show, connect one in Setup Channels first.
+3. Leave **Practice mode** ticked for now. Tick **Allow posting to Facebook** when you are ready. Nothing goes out while the master switch is off.
+4. To share one listing: open ELS Ventures, then Listings, click the listing, and in **Share on Facebook Pages** tick the Pages and click **Add to the review list**.
+5. Beth can do the same step by sending the Facebook fields with a draft. Those posts only appear after the listing is made active.
+6. On the Facebook tab, each post waits for you. Click **Approve**, or **Edit words** first, or **Skip**.
+7. When you turn Practice mode off, approved posts go out one per Page per day, about 4 hours apart, between 11:00 and 17:00 Eastern.
+
+Posts that mention mature or swearing words, and the two held iPhone products, are blocked and cannot be approved. If a post fails, read the red message, fix it (for a dead login click Reconnect Meta), then click **Put back in review**.
+
+### Website links
+
+In Setup Channels, Website, each channel now has an **Etsy shop link** next to YouTube, TikTok and the others. Paste your shop address (it must start with https://). The website itself needs a small change to show the Etsy link.

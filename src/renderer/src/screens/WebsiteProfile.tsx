@@ -10,6 +10,7 @@ const LINK_LABELS: Record<SiteLinkKey, string> = {
   instagram: 'Instagram link',
   facebook: 'Facebook link',
   bluesky: 'Bluesky link',
+  etsy: 'Etsy shop link',
 }
 
 type Draft = Pick<

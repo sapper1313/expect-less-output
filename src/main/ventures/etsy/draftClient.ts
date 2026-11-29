@@ -44,7 +44,7 @@ export function isPublicHttps(raw: string): boolean {
 }
 
 /** The real path of a local file, only if it sits inside one of the allowed folders (symlinks are followed first). */
-function resolveLocal(src: string, roots: string[]): string {
+export function resolveLocal(src: string, roots: string[]): string {
   let real: string
   try {
     real = realpathSync(src)

@@ -34,6 +34,19 @@ If the draft was made on Etsy but a picture did not upload, ELO keeps the Etsy l
 
 Every call, allowed or refused (including a body that fails the schema), is written to the audit log (`ventures.draft.create`, `ventures.draft.update`, `api.denied`) with who, what and when. File paths and file contents are never logged.
 
+## Sharing listings on Facebook Pages (0.22.0)
+
+Code in `src/main/ventures/facebook/` (`rules.ts` safety gates, link and caption; `poster.ts` queue, review, pacing, retries; `publisher.ts` Graph photo post; `store.ts`). Table `venture_facebook_posts` (one row per listing and Page) and `venture_facebook_intents` (what beth asked for on the draft). Settings live in `venture_state` key `facebook_settings`. It never touches the video Queue, Calendar or the Reels adapter.
+
+- Any brand with a Facebook Page connected can be a target. A draft names `facebook.brandIds`, otherwise the default Pages in settings are used. On the Mac, ticking Pages on a listing adds it to the review list.
+- Beth sends `postToFacebook`, `mature`, `product`, `aiDisclosure` and a `facebook` block on `create_etsy_draft` or `update_etsy_draft`. They are kept in ELO and not sent to Etsy.
+- After a successful `activate_etsy_listing`, ELO queues one photo post per target Page. Facebook can fail without changing the activate answer.
+- Gates (cannot be overridden): mature true, mature missing on beth's path, a word on the profanity list (title, tags, description, slug, caption), held slugs `05-iphone-safety-sheets` and `06-iphone-everyday-sheets`. A product outside the usual family safe types is allowed with a warning.
+- Defaults: switch off, practice mode on, approve first on, 1 post per Page per day, 4 hours apart, 14 day repeat block, 11:00 to 17:00 Eastern. Retries 5, 15, 60 minutes, then failed and an alert. A dead Meta login stops at once.
+- Link: `https://<shop name>.etsy.com/listing/<id>` (Share & Save). Never the www address. No UTM.
+- Audit actions: `ventures.facebook.enqueue`, `.approve`, `.skip`, `.post`, `.block`, `.fail`, `.setting`.
+- Phase 2 (not built): carousels, weekly roundups, sale posts, Reels from listing pictures, link budget mode (no link limit seen on the Page composer).
+
 ## Etsy facts the code relies on (checked against Etsy's published OpenAPI)
 
 - `x-api-key` is `keystring:shared_secret`.

@@ -8,10 +8,11 @@ import { ListingDetail } from './pages/ListingDetail'
 import { Reviews } from './pages/Reviews'
 import { Notifications } from './pages/Notifications'
 import { Chip, Note } from './kit'
+import { FacebookPage, type FacebookApi } from './FacebookCards'
 import type { ReactNode } from 'react'
 
-type PageId = 'dashboard' | 'listings' | 'itemsSold' | 'reviews' | 'notifications'
-const PAGES: PageId[] = ['dashboard', 'listings', 'itemsSold', 'reviews', 'notifications']
+type PageId = 'dashboard' | 'listings' | 'itemsSold' | 'reviews' | 'notifications' | 'facebook'
+const PAGES: PageId[] = ['dashboard', 'listings', 'itemsSold', 'reviews', 'notifications', 'facebook']
 
 /**
  * ELS Ventures: a storefront picker, then the same six pages for whichever storefront is picked.
@@ -22,7 +23,10 @@ export function VenturesLayout({
   initialStorefront,
   onUnreadChange,
   extra,
+  facebook,
 }: {
+  /** Mac only. Without it the Facebook page and the per listing ticks are hidden (the phone page has no way to write). */
+  facebook?: FacebookApi
   data: VenturesData
   initialStorefront?: string
   onUnreadChange?: () => void
@@ -65,7 +69,7 @@ export function VenturesLayout({
       {status?.mode === 'needs_reauth' && <Note>Etsy needs you to sign in again.</Note>}
       {extra?.(storefront)}
       <nav className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Pages">
-        {PAGES.map((p) => (
+        {PAGES.filter((p) => p !== 'facebook' || (facebook && storefront === 'etsy')).map((p) => (
           <Chip
             key={p}
             active={!listingId && page === p}
@@ -82,11 +86,12 @@ export function VenturesLayout({
         ))}
       </nav>
       {!storefront && <Note>No storefronts yet.</Note>}
-      {storefront && listingId && <ListingDetail data={data} storefront={storefront} id={listingId} onBack={() => setListingId(null)} />}
+      {storefront && listingId && <ListingDetail data={data} storefront={storefront} id={listingId} onBack={() => setListingId(null)} facebook={storefront === 'etsy' ? facebook : undefined} />}
       {storefront && !listingId && page === 'dashboard' && <Dashboard data={data} storefront={storefront} onOpenListing={open} />}
       {storefront && !listingId && page === 'listings' && <Listings data={data} storefront={storefront} onOpen={open} />}
       {storefront && !listingId && page === 'itemsSold' && <ItemsSold data={data} storefront={storefront} onOpenListing={open} />}
       {storefront && !listingId && page === 'reviews' && <Reviews data={data} storefront={storefront} onOpenListing={open} />}
+      {storefront === 'etsy' && facebook && !listingId && page === 'facebook' && <FacebookPage fb={facebook} />}
       {storefront && !listingId && page === 'notifications' && <Notifications data={data} storefront={storefront} onChange={changed} />}
     </div>
   )

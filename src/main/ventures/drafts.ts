@@ -4,6 +4,7 @@ import type { Caller } from '../agent/bots'
 import type { DraftListingInput, UpdateDraftInput } from '@shared/agentSchemas'
 import type { ListingDetail } from '@shared/ventures'
 import type { VentureStore } from './store'
+import type { FbIntent } from '@shared/venturesFacebook'
 
 const SF = 'etsy'
 
@@ -38,6 +39,29 @@ export interface DraftClient {
   listingState(listingId: string): Promise<string | null>
 }
 
+/** Sharing on Facebook Pages. All of it is a side effect: a failure here never changes what Etsy was told. */
+export interface DraftFacebook {
+  saveIntent(listingId: string, intent: FbIntent): void
+  getIntent(listingId: string): FbIntent | null
+  onActivated(listingId: string): Promise<void>
+}
+
+type FbInput = Pick<DraftListingInput, 'mature' | 'product' | 'aiDisclosure' | 'postToFacebook' | 'facebook'>
+const FB_KEYS = ['mature', 'product', 'aiDisclosure', 'postToFacebook', 'facebook'] as const
+
+/** The Facebook part of a request, or null when the request says nothing about Facebook. */
+export function intentOf(i: FbInput, base: FbIntent | null = null): FbIntent | null {
+  if (FB_KEYS.every((k) => i[k] === undefined)) return null
+  return {
+    ...(base ?? { postToFacebook: false }),
+    ...(i.postToFacebook !== undefined && { postToFacebook: i.postToFacebook }),
+    ...(i.mature !== undefined && { mature: i.mature }),
+    ...(i.product !== undefined && { product: i.product }),
+    ...(i.aiDisclosure !== undefined && { aiDisclosure: i.aiDisclosure }),
+    ...(i.facebook ?? {}),
+  }
+}
+
 export interface DraftDeps {
   store: VentureStore
   /** The connected shop, or null while only sample data exists. */
@@ -48,6 +72,7 @@ export interface DraftDeps {
   defaultShippingProfile: () => number | null
   /** Throws a plain Error when a picture or file is not allowed. Never mentions the path. */
   checkFiles?: (f: { images: string[]; digitalFile?: string }) => Promise<void>
+  facebook?: DraftFacebook
 }
 
 export interface ActivateResult {
@@ -61,6 +86,8 @@ export interface DraftResult {
   state: 'draft'
   pending: boolean
 }
+
+const intentFields = (p: Partial<DraftListingInput>): FbInput => ({ mature: p.mature, product: p.product, aiDisclosure: p.aiDisclosure, postToFacebook: p.postToFacebook, facebook: p.facebook })
 
 const who = (c: Caller) => (c.kind === 'owner' ? 'josh' : c.actor)
 
@@ -146,6 +173,15 @@ export class DraftService {
     }
   }
 
+  private saveIntent(listingId: string, input: FbInput) {
+    try {
+      const intent = intentOf(input, this.d.facebook?.getIntent(listingId) ?? null)
+      if (intent) this.d.facebook?.saveIntent(listingId, intent)
+    } catch {
+      // Facebook is a side effect. The Etsy draft stands either way.
+    }
+  }
+
   private queueCreate(input: DraftListingInput & { etsyId?: string }): string {
     const rowId = this.d.store.addPending(SF, 'create', '', input)
     const localId = `pending-${rowId}`
@@ -159,6 +195,7 @@ export class DraftService {
     return this.guard(caller, target, async () => {
       this.requireOperator(caller, target)
       await this.checkFiles(caller, target, input)
+      await this.checkFiles(caller, target, { images: input.facebook?.images })
       const fields = Object.keys(input)
       const live = this.d.live()
       const f = this.toFields(input)
@@ -167,6 +204,7 @@ export class DraftService {
           const { listingId } = await live.client.createDraft(live.shopId, f)
           this.d.store.upsertListing(SF, { ...this.localListing(listingId, input), url: `https://www.etsy.com/listing/${listingId}` })
           this.d.store.markDraftMade(SF, listingId)
+          this.saveIntent(listingId, input)
           this.log(caller, 'ventures.draft.create', listingId, fields, false)
           return { id: listingId, state: 'draft', pending: false }
         } catch (e) {
@@ -174,11 +212,13 @@ export class DraftService {
           // The listing exists on Etsy. Keep it so a retry only finishes the pictures and never makes a second one.
           this.d.store.markDraftMade(SF, e.listingId)
           const localId = this.queueCreate({ ...input, etsyId: e.listingId } as DraftListingInput)
+          this.saveIntent(localId, input)
           this.log(caller, 'ventures.draft.create', e.listingId, fields, true)
           return { id: localId, state: 'draft', pending: true }
         }
       }
       const localId = this.queueCreate(input)
+      this.saveIntent(localId, input)
       this.log(caller, 'ventures.draft.create', localId, fields, true)
       return { id: localId, state: 'draft', pending: true }
     })
@@ -189,6 +229,16 @@ export class DraftService {
     return this.guard(caller, target, async () => {
       this.requireOperator(caller, target)
       const fields = Object.keys(patch)
+      await this.checkFiles(caller, target, { images: patch.facebook?.images })
+      const fb: FbInput = { mature: patch.mature, product: patch.product, aiDisclosure: patch.aiDisclosure, postToFacebook: patch.postToFacebook, facebook: patch.facebook }
+      for (const k of FB_KEYS) delete (patch as Record<string, unknown>)[k]
+      if (!Object.keys(patch).length) {
+        // Only the Facebook choices changed. Etsy is not asked anything.
+        this.saveIntent(id, fb)
+        this.log(caller, 'ventures.draft.update', id, fields, id.startsWith('pending-'))
+        return { id, state: 'draft', pending: id.startsWith('pending-') }
+      }
+      this.saveIntent(id, fb)
       if (id.startsWith('pending-')) {
         const row = this.d.store.listPending(SF).find((p) => p.kind === 'create' && p.targetId === id)
         if (!row) throw new AgentError(404, 'not_found', 'No pending draft with that id.')
@@ -246,6 +296,11 @@ export class DraftService {
       const cached = this.d.store.getListing(SF, id)
       if (cached) this.d.store.upsertListing(SF, { ...cached, state: 'active', url })
       this.d.audit.write({ actor: who(caller), action: 'ventures.listing.activate', target: `etsy listing ${id}`, after: { state: 'active' } })
+      try {
+        await this.d.facebook?.onActivated(id)
+      } catch {
+        // Facebook never changes the answer to an activation.
+      }
       return { id, state: 'active', url }
     })
   }
@@ -263,6 +318,9 @@ export class DraftService {
           if (!f) throw new Error('This draft needs a category. Set a default category or send taxonomyId.')
           const made = await live.client.createDraft(live.shopId, f, p.payload.etsyId)
           this.d.store.markDraftMade(SF, made.listingId)
+          const current = this.d.facebook?.getIntent(p.targetId)
+          if (current) this.d.facebook?.saveIntent(made.listingId, current)
+          else this.saveIntent(made.listingId, intentFields(p.payload))
           this.d.store.deleteListing(SF, p.targetId)
         } else {
           const state = await live.client.listingState(p.targetId)

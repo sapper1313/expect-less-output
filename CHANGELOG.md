@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0 Share Etsy listings on Facebook Pages, Etsy website link
+
+- ELS Ventures has a new **Facebook** tab. Tick any Page (any channel with a Facebook Page connected) on a listing, or let beth ask for it on a draft, and ELO makes a photo post with your Share & Save link. Everything is kept apart from videos, the Queue and the Calendar.
+- Safe by default: master switch off, practice mode on, you approve each post, 1 post per Page per day. Mature or swearing listings and the two held iPhone products are always blocked.
+- Beth's `create_etsy_draft` and `update_etsy_draft` accept `postToFacebook`, `mature`, `product`, `aiDisclosure` and a `facebook` block. They are never sent to Etsy and never delay or break an activation.
+- Website links: each channel has an **Etsy shop link** next to YouTube, TikTok, Instagram, Facebook and Bluesky.
+
 ## 0.21.3 Home shows Etsy, Posted Videos matches Analytics
 
 - Home: the last two tiles are now **Etsy Net Revenue** and **Etsy Total Sales** (year to date). They replace "Failed or retrying" and "AI spend this month". Clicking one opens ELS Ventures. Failed posts still show in the Queue badge and AI spend is still on Financial.

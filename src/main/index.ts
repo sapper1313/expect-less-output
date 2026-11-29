@@ -16,8 +16,9 @@ import {
   shell,
   Menu,
 } from 'electron'
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'fs'
-import { join, normalize, sep } from 'path'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { basename, extname, join, normalize, sep } from 'path'
+import { AdapterError } from './adapters/types'
 import { pathToFileURL } from 'url'
 import { preferIpv4 } from './network'
 import { DropLog } from './pipeline/dropLog'
@@ -44,7 +45,10 @@ import { seedMockData } from './ventures/mock'
 import { ETSY_KEYSTRING_KEY, ETSY_SECRET_KEY, EtsyAuth, etsyCredentials } from './ventures/etsy/oauth'
 import { EtsyClient } from './ventures/etsy/client'
 import { DraftService } from './ventures/drafts'
-import { checkFilesIn, etsyDraftClient } from './ventures/etsy/draftClient'
+import { checkFilesIn, etsyDraftClient, resolveLocal } from './ventures/etsy/draftClient'
+import { FacebookStore } from './ventures/facebook/store'
+import { FacebookPoster } from './ventures/facebook/poster'
+import { facebookPublisher } from './ventures/facebook/publisher'
 import { VentureNotifier } from './ventures/notifications'
 import { MAIL_PASSWORD_KEY, MessagePoller, realImap } from './ventures/messages'
 import { EtsySyncer } from './ventures/etsy/sync'
@@ -1200,7 +1204,44 @@ async function boot(): Promise<void> {
   })
   // Files a draft may use: the Media Root, and a folder made for them. Nothing else on this Mac can be uploaded.
   const draftRoots = () => [settings.get().mediaRoot, join(dataDir, 'ventures-uploads')].filter(Boolean)
+  // Etsy listings shared as photo posts on Facebook Pages. Any brand with a Page connected can be a target.
+  const facebookPage = (brandId: number) => {
+    const acct = brands.listAccounts(brandId).find((a) => a.platform === 'facebook' && a.externalId)
+    if (!acct?.externalId) throw new AdapterError('That brand has no Facebook Page connected.', 'permanent')
+    return { acct, pageId: acct.externalId }
+  }
+  const ventureFacebook = new FacebookPoster({
+    store: new FacebookStore(db),
+    listing: (id) => ventureStore.getListing('etsy', id),
+    pages: () =>
+      brands
+        .list(false)
+        .flatMap((b) => {
+          const a = brands.listAccounts(b.id).find((x) => x.platform === 'facebook' && x.externalId)
+          return a ? [{ brandId: b.id, brandName: b.name, pageName: a.displayName, mode: a.mode }] : []
+        }),
+    publisher: facebookPublisher({
+      graph,
+      page: (brandId) => {
+        const { acct, pageId } = facebookPage(brandId)
+        return { pageId, token: meta.tokenForAccount(acct) }
+      },
+      readImage: async (path) => {
+        const real = resolveLocal(path, draftRoots())
+        const ext = extname(real).toLowerCase()
+        return { bytes: readFileSync(real), name: basename(real), type: ext === '.png' ? 'image/png' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/jpeg' }
+      },
+    }),
+    audit: auditEvents,
+    alert: (headline, detail) => notifier.failure(headline, detail, { kind: 'other' }),
+  })
+  setInterval(() => void ventureFacebook.tick().catch(() => {}), 60_000)
   ventureDraftsRef = new DraftService({
+    facebook: {
+      saveIntent: (id, i) => ventureFacebook.saveIntent(id, i),
+      getIntent: (id) => ventureFacebook.getIntent(id),
+      onActivated: (id) => ventureFacebook.onActivated(id),
+    },
     store: ventureStore,
     live: () => {
       const shopId = etsyAuth.shopId()
@@ -1431,6 +1472,7 @@ async function boot(): Promise<void> {
 
   const api = buildApi({
     ventures,
+    ventureFacebook,
     uploadPost,
     firstComments,
     engage,

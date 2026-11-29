@@ -252,8 +252,25 @@ const draftFields = {
   taxonomyId: z.number().int().min(1).optional(),
   shippingProfileId: z.number().int().min(1).optional(),
 }
+// Sharing on Facebook Pages (ELS Ventures). None of this is sent to Etsy. Any brand with a Facebook Page can be named.
+const facebookBlock = z
+  .object({
+    brandIds: z.array(z.number().int().min(1)).max(20).optional(),
+    caption: z.string().trim().min(1).max(2000).optional(),
+    hashtags: z.array(z.string().trim().min(1).max(30)).max(5).optional(),
+    images: z.array(z.string().min(1).max(1000)).max(4).optional(),
+    priority: z.number().int().min(0).max(100).optional(),
+  })
+  .strict()
+const facebookFields = {
+  mature: z.boolean().optional(),
+  product: z.string().trim().min(1).max(100).optional(),
+  aiDisclosure: z.boolean().optional(),
+  postToFacebook: z.boolean().optional(),
+  facebook: facebookBlock.optional(),
+}
 export const DraftListingBody = z
-  .object({ ...draftFields, tags: draftFields.tags.default([]), images: draftFields.images.default([]) })
+  .object({ ...draftFields, ...facebookFields, tags: draftFields.tags.default([]), images: draftFields.images.default([]) })
   .strict()
 // Pictures and the digital file are set when the draft is made. Changing them later is done on Etsy.
 export const UpdateDraftBody = z
@@ -265,6 +282,7 @@ export const UpdateDraftBody = z
     quantity: draftFields.quantity,
     taxonomyId: draftFields.taxonomyId,
     shippingProfileId: draftFields.shippingProfileId,
+    ...facebookFields,
   })
   .partial()
   .strict()

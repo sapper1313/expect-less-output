@@ -7739,7 +7739,7 @@
       "post": {
         "operationId": "createEtsyDraft",
         "summary": "Create a draft Etsy listing (title, description, tags, price, images, digital file).",
-        "description": "Only the beth bot token and the owner token may call this. The listing is always a draft. To publish it, call activate_etsy_listing. Limits: title up to 140 characters, up to 13 tags of up to 20 characters, price at least 20 cents, up to 10 images, one optional digital file. Images are file paths inside the Media Root (or the ventures-uploads folder in the ELO data folder) or public https links, picture types only, up to 20 MB each; the digital file is a file path in those same folders, up to 20 MB. Anything else is refused with 400. Send taxonomyId (the Etsy category) unless a default is set, and shippingProfileId for a physical item. While no Etsy shop is connected the draft is kept in ELO as pending and sent after the shop is connected (pending is true in the answer). Every call is logged with who, what and when.",
+        "description": "Only the beth bot token and the owner token may call this. The listing is always a draft. To publish it, call activate_etsy_listing. Limits: title up to 140 characters, up to 13 tags of up to 20 characters, price at least 20 cents, up to 10 images, one optional digital file. Images are file paths inside the Media Root (or the ventures-uploads folder in the ELO data folder) or public https links, picture types only, up to 20 MB each; the digital file is a file path in those same folders, up to 20 MB. Anything else is refused with 400. Send taxonomyId (the Etsy category) unless a default is set, and shippingProfileId for a physical item. While no Etsy shop is connected the draft is kept in ELO as pending and sent after the shop is connected (pending is true in the answer). Every call is logged with who, what and when. To also share the listing on Facebook Pages after it goes live, send postToFacebook: true, mature (true or false, required or it is blocked), product (the slug), aiDisclosure, and a facebook block with brandIds (any brands that have a Facebook Page connected; leave out to use the default Pages Josh saved), caption, hashtags (up to 5), images (up to 4 local paths) and priority. None of it is sent to Etsy. The post is only queued after a successful activate_etsy_listing, goes into Josh's review list, and mature or profane listings are blocked. Videos are not affected.",
         "x-mcp-tool": "create_etsy_draft",
         "security": [
           {
@@ -7808,6 +7808,63 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991
+                  },
+                  "mature": {
+                    "type": "boolean"
+                  },
+                  "product": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "aiDisclosure": {
+                    "type": "boolean"
+                  },
+                  "postToFacebook": {
+                    "type": "boolean"
+                  },
+                  "facebook": {
+                    "type": "object",
+                    "properties": {
+                      "brandIds": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "caption": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "hashtags": {
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 30
+                        }
+                      },
+                      "images": {
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "priority": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -7952,6 +8009,63 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9007199254740991
+                  },
+                  "mature": {
+                    "type": "boolean"
+                  },
+                  "product": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "aiDisclosure": {
+                    "type": "boolean"
+                  },
+                  "postToFacebook": {
+                    "type": "boolean"
+                  },
+                  "facebook": {
+                    "type": "object",
+                    "properties": {
+                      "brandIds": {
+                        "maxItems": 20,
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "caption": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "hashtags": {
+                        "maxItems": 5,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 30
+                        }
+                      },
+                      "images": {
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      },
+                      "priority": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false

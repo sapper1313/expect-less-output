@@ -110,6 +110,7 @@ export interface ApiDeps {
   website: import('./website/service').WebsiteService
   amazon: import('./pipeline/amazonLists').AmazonLists
   ventures: import('./ventures/service').VenturesService
+  ventureFacebook: import('./ventures/facebook/poster').FacebookPoster
   storage: import('./growth/storage').StorageService
   platforms: import('./platforms/service').PlatformService
   upcoming: UpcomingService
@@ -632,6 +633,38 @@ export function buildApi(d: ApiDeps): Api {
         d.emit()
       },
       pendingDrafts: async () => d.ventures.pendingDrafts(),
+    },
+    ventureFacebook: {
+      settings: async () => d.ventureFacebook.settings(),
+      setSettings: async (patch) => {
+        const out = d.ventureFacebook.setSettings(patch)
+        d.emit()
+        return out
+      },
+      pages: async () => d.ventureFacebook.pages(),
+      list: async () => d.ventureFacebook.list(),
+      forListing: async (id) => d.ventureFacebook.forListing(id),
+      share: async (id, brandIds) => {
+        const rows = await d.ventureFacebook.enqueue(id, { brandIds, manual: true })
+        d.emit()
+        return rows
+      },
+      approve: async (id, caption) => {
+        const r = d.ventureFacebook.approve(id, caption)
+        d.emit()
+        return r
+      },
+      skip: async (id) => {
+        const r = d.ventureFacebook.skip(id)
+        d.emit()
+        return r
+      },
+      retry: async (id) => {
+        const r = d.ventureFacebook.retry(id)
+        d.emit()
+        return r
+      },
+      runNow: async () => d.ventureFacebook.tick(),
     },
     amazon: {
       channel: async (brandId) => ({ ...d.amazon.channel(brandId), blocked: d.amazon.blockedReason(brandId), stream: d.amazon.isStream(brandId) }),
