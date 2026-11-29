@@ -13,22 +13,27 @@ const listing = (o: Partial<ListingDetail> = {}): ListingDetail => ({
   thumbUrl: null, currency: 'USD', views: 0, favorites: 0, quantity: 9, state: 'active', url: '', images: ['https://i.etsystatic.com/a.jpg'], priceHistory: [], sales: 0, ...o,
 })
 const PAGES: FbPageChoice[] = [
-  { brandId: 1, brandName: 'Expect Less', pageName: 'Expect Less', mode: 'live' },
-  { brandId: 2, brandName: 'Other Show', pageName: 'Other Page', mode: 'live' },
-  { brandId: 3, brandName: 'Dry One', pageName: null, mode: 'dry_run' },
+  { brandId: 1, brandName: 'Expect Less', pageName: 'Expect Less', mode: 'live', hasInstagram: true },
+  { brandId: 2, brandName: 'Other Show', pageName: 'Other Page', mode: 'live', hasInstagram: false },
+  { brandId: 3, brandName: 'Dry One', pageName: null, mode: 'dry_run', hasInstagram: false },
 ]
 
 function harness(opts: { publisher?: FbPublisher; l?: Partial<ListingDetail> } = {}) {
   const store = new FacebookStore(makeEnv().db)
   const audits: string[] = []
   const alerts: string[] = []
-  const published: Array<{ brandId: number; caption: string; images?: string[]; image?: string | null }> = []
+  const published: Array<{ brandId: number; caption: string; images?: string[]; image?: string | null; via?: string }> = []
   let now = NOON
-  const publisher: FbPublisher = opts.publisher ?? { publishPhoto: async (a) => (published.push(a), { postId: 'p1', url: 'https://www.facebook.com/p1' }) }
+  const publisher: FbPublisher = opts.publisher ?? {
+    publishPhoto: async (a) => (published.push({ ...a, via: 'photo' }), { postId: 'p1', url: 'https://www.facebook.com/p1' }),
+    publishReel: async (a) => (published.push({ ...a, via: 'reel' }), { postId: 'r1', url: 'https://www.facebook.com/reel/r1' }),
+    publishInstagram: async (a) => (published.push({ ...a, via: 'instagram' }), { postId: 'i1', url: 'https://www.instagram.com/p/i1/' }),
+  }
   const poster = new FacebookPoster({
     store,
     listing: (id) => (id === '100' ? listing(opts.l) : id === '200' ? listing({ id: '200', title: 'Weekly Planner Printable', images: ['https://i.etsystatic.com/b.jpg', 'https://i.etsystatic.com/b2.jpg'] }) : id === '404' ? null : listing({ id, title: id === '300' ? 'Kids Preschool Worksheets' : `Puzzle Book ${id}` })),
     pages: () => PAGES,
+    activeListings: () => ['100', '200', '300'].map((id) => listing({ id, title: id === '100' ? 'Christmas Word Search' : id === '200' ? 'Christmas Planner' : 'Kids Worksheets', images: [`https://i.etsystatic.com/${id}.jpg`] })),
     publisher,
     audit: { write: (e) => void audits.push(e.action) },
     alert: (h) => void alerts.push(h),
@@ -265,5 +270,105 @@ describe('shop posts', () => {
     await h.poster.tick()
     expect(h.poster.list()[0].status).toBe('blocked')
     expect(h.published).toHaveLength(0)
+  })
+})
+
+describe('Instagram', () => {
+  it('adds an Instagram row beside the Facebook one when asked, only for a brand that has Instagram', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg'] } })
+    const rows = await h.poster.enqueue('100', { brandIds: [1, 2], manual: true, instagram: true })
+    expect(rows.map((r) => `${r.brandId}:${r.platform}`)).toEqual(['1:facebook', '1:instagram', '2:facebook'])
+  })
+  it('keeps the daily limit apart for Facebook and Instagram on the same brand', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg'] } })
+    h.poster.setSettings({ enabled: true, dryRun: false, reviewFirst: false })
+    await h.poster.enqueue('100', { brandIds: [1], manual: true, instagram: true })
+    expect(await h.poster.tick()).toBe(2)
+    expect(h.published.map((p) => p.via).sort()).toEqual(['instagram', 'photo'])
+  })
+  it('gives Instagram only the web pictures, falling back to the Etsy ones', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg'] } })
+    h.poster.setSettings({ enabled: true, dryRun: false, reviewFirst: false })
+    h.store.saveIntent('100', { postToFacebook: true, mature: false, images: ['/local/cover.jpg'] })
+    await h.poster.enqueue('100', { brandIds: [1], instagram: true })
+    await h.poster.tick()
+    expect(h.published.find((p) => p.via === 'instagram')?.images).toEqual(['https://i.etsystatic.com/a.jpg'])
+  })
+})
+
+describe('Reels from listing pictures', () => {
+  it('makes a reel row from the listing pictures', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg', 'https://i.etsystatic.com/b.jpg'] } })
+    const [r] = await h.poster.enqueue('100', { brandIds: [1], manual: true, reel: true })
+    expect(r).toMatchObject({ postKind: 'reel', platform: 'facebook' })
+    expect(r.images).toHaveLength(2)
+  })
+  it('blocks a reel when the listing has no picture', async () => {
+    const h = harness({ l: { images: [] } })
+    const [r] = await h.poster.enqueue('100', { brandIds: [1], manual: true, reel: true })
+    expect(r.status).toBe('blocked')
+  })
+  it('publishes through the reel path', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg', 'https://i.etsystatic.com/b.jpg'] } })
+    h.poster.setSettings({ enabled: true, dryRun: false, reviewFirst: false })
+    await h.poster.enqueue('100', { brandIds: [1], manual: true, reel: true })
+    await h.poster.tick()
+    expect(h.published[0].via).toBe('reel')
+  })
+})
+
+describe('auto suggest', () => {
+  it('puts a family safe listing in the review list when it goes live, even though nobody flagged it', async () => {
+    const h = harness()
+    h.poster.setSettings({ autoSuggest: true, defaultBrandIds: [1], reviewFirst: false })
+    h.store.saveIntent('100', { postToFacebook: false, mature: false })
+    await h.poster.onActivated('100')
+    expect(h.poster.list()[0].status).toBe('needs_review')
+  })
+  it('does nothing when it is off, for an unknown or mature flag, or with no default Pages', async () => {
+    const off = harness()
+    off.poster.setSettings({ defaultBrandIds: [1] })
+    off.store.saveIntent('100', { postToFacebook: false, mature: false })
+    await off.poster.onActivated('100')
+    expect(off.poster.list()).toHaveLength(0)
+    const unknown = harness()
+    unknown.poster.setSettings({ autoSuggest: true, defaultBrandIds: [1] })
+    unknown.store.saveIntent('100', { postToFacebook: false })
+    await unknown.poster.onActivated('100')
+    expect(unknown.poster.list()).toHaveLength(0)
+    const none = harness()
+    none.poster.setSettings({ autoSuggest: true })
+    none.store.saveIntent('100', { postToFacebook: false, mature: false })
+    await none.poster.onActivated('100')
+    expect(none.poster.list()).toHaveLength(0)
+  })
+})
+
+describe('seasonal countdowns', () => {
+  const DEC11 = Date.UTC(2026, 11, 11, 17, 0, 0)
+  it('writes a countdown for the default Pages on a lead day, with matching listing covers, once', async () => {
+    const h = harness()
+    h.setNow(DEC11)
+    h.poster.setSettings({ enabled: true, autoCountdowns: true, defaultBrandIds: [1], windowStartHour: 0, windowEndHour: 24 })
+    await h.poster.tick()
+    const rows = h.poster.list()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ postKind: 'countdown', status: 'needs_review' })
+    expect(rows[0].caption).toContain('14 days')
+    expect(rows[0].caption).toContain('Christmas')
+    expect(rows[0].images.length).toBeGreaterThan(0)
+    await h.poster.tick()
+    h.setNow(DEC11 + 3 * 3_600_000)
+    await h.poster.tick()
+    expect(h.poster.list()).toHaveLength(1)
+  })
+  it('does nothing when the switch or the option is off, or no Pages are set', async () => {
+    for (const patch of [{ autoCountdowns: false }, { enabled: false }, { defaultBrandIds: [] as number[] }]) {
+      const h = harness()
+      h.setNow(DEC11)
+      h.poster.setSettings({ enabled: true, autoCountdowns: true, defaultBrandIds: [1], ...patch })
+      await h.poster.tick()
+      expect(h.poster.list()).toHaveLength(0)
+    }
   })
 })

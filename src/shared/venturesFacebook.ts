@@ -1,5 +1,6 @@
 /** Shared shapes for sharing Etsy listings on Facebook Pages (ELS Ventures). */
 
+export type FbPlatform = 'facebook' | 'instagram'
 export type FbPostStatus = 'needs_review' | 'queued' | 'posted' | 'dry_run' | 'blocked' | 'skipped' | 'failed'
 
 export interface FbSettings {
@@ -18,6 +19,12 @@ export interface FbSettings {
   /** Eastern hours (0 to 23) a post may go out in. */
   windowStartHour: number
   windowEndHour: number
+  /** A listing that goes live (and is marked family safe) is put in the review list even if nobody flagged it. */
+  autoSuggest: boolean
+  /** Writes a countdown post before holidays by itself, into the review list. */
+  autoCountdowns: boolean
+  /** How many days before a holiday a countdown is written. */
+  countdownLeadDays: number[]
 }
 
 export const FB_DEFAULTS: FbSettings = {
@@ -31,6 +38,9 @@ export const FB_DEFAULTS: FbSettings = {
   shopSubdomain: 'expectlessmedia',
   windowStartHour: 11,
   windowEndHour: 17,
+  autoSuggest: false,
+  autoCountdowns: false,
+  countdownLeadDays: [14, 7],
 }
 
 /** What beth (or a person) asks for on a draft. Stored until the listing goes live. */
@@ -46,9 +56,13 @@ export interface FbIntent {
   /** Local picture paths (must be allowed draft files). The first is the cover. */
   images?: string[]
   priority?: number
+  /** Also post it on the Instagram account of each chosen brand (when it has one). */
+  instagram?: boolean
+  /** Also make a Reel from the listing pictures. */
+  reel?: boolean
 }
 
-export type FbPostKind = 'photo_link' | 'carousel' | 'roundup' | 'sale' | 'countdown' | 'tip'
+export type FbPostKind = 'photo_link' | 'carousel' | 'reel' | 'roundup' | 'sale' | 'countdown' | 'tip'
 /** Posts that are about the shop, not about one listing. */
 export type FbShopKind = 'roundup' | 'sale' | 'countdown' | 'tip'
 
@@ -65,6 +79,8 @@ export interface FbShopPostInput {
   image?: string
   /** A short name shown in the list. */
   title?: string
+  /** Also post on the Instagram of each chosen brand that has one. */
+  instagram?: boolean
 }
 
 export interface FbPostRow {
@@ -74,6 +90,7 @@ export interface FbPostRow {
   brandId: number
   brandName: string
   pageName: string | null
+  platform: FbPlatform
   status: FbPostStatus
   postKind: FbPostKind
   /** Every picture of the post (a carousel has several). */
@@ -99,4 +116,6 @@ export interface FbPageChoice {
   pageName: string | null
   /** dry_run or live. */
   mode: string
+  /** The brand also has an Instagram account connected. */
+  hasInstagram: boolean
 }

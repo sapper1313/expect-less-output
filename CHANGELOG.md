@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 Facebook phase 2b: Instagram, Reels from pictures, automatic posts, beth shop posts
+
+- Instagram posts (photo or swipe) beside the Facebook ones, for any channel with Instagram connected.
+- Reels made from up to 4 listing pictures (ffmpeg slideshow), on their own path. Video Reels are untouched.
+- Optional automatic suggestions for new family safe listings, and holiday countdown posts (14 and 7 days before), all into the review list.
+- Beth route `create_facebook_shop_post` (beth or owner only) queues roundups, sales, countdowns and tips for approval.
+
 ## 0.23.0 Facebook phase 2: swipe posts and shop posts
 
 - A listing can be shared as a swipe through post of up to 4 pictures.

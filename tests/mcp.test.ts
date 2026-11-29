@@ -48,7 +48,7 @@ async function connect(env: Record<string, string>) {
 const text = (r: any): string => r.content.map((c: any) => c.text).join('')
 
 describe('MCP server', () => {
-  it('lists exactly the forty-one tools with descriptions and typed inputs', async () => {
+  it('lists exactly the forty-two tools with descriptions and typed inputs', async () => {
     const a = await makeAgentEnv()
     closers.push(a.close)
     const c = await connect({ ELO_API_URL: a.base, ELO_API_TOKEN: a.token })
@@ -60,6 +60,7 @@ describe('MCP server', () => {
       'cancel_post',
       'create_drop',
       'create_etsy_draft',
+      'create_facebook_shop_post',
       'create_post',
       'get_brand_stats',
       'get_brief',

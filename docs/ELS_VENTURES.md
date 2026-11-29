@@ -46,7 +46,13 @@ Code in `src/main/ventures/facebook/` (`rules.ts` safety gates, link and caption
 - Link: `https://<shop name>.etsy.com/listing/<id>` (Share & Save). Never the www address. No UTM.
 - Audit actions: `ventures.facebook.enqueue`, `.approve`, `.skip`, `.post`, `.block`, `.fail`, `.setting`.
 - Phase 2a (0.23.0): carousels (up to 4 pictures; Graph: each picture uploaded unpublished with `temporary=true`, then one `/feed` post with `attached_media`) and shop posts (`post_kind` roundup, sale, countdown, tip; `listing_id` is `shop-<kind>-<time>-<brand>`, `refs_json` holds the listings a roundup names). Shop posts use the same review, gates (words, mature, held products, re-checked at posting time), switch, hours and daily limit. Migration 054 adds `images_json`, `title`, `refs_json`. Only the Mac UI creates shop posts so far, there is no agent route yet.
-- Not built yet: Reels from listing pictures (touches the video path), Instagram, auto-suggest of family safe listings, a seasonal calendar that writes countdowns by itself, link budget mode (no link limit seen on the Page composer).
+- Phase 2b (0.24.0), all in `src/main/ventures/facebook/`:
+  - Agent route `POST /v1/ventures/etsy/facebook/shop-posts` (MCP `create_facebook_shop_post`, beth or owner only). It only queues a post for Josh's review, with web pictures only. It cannot change the switch or the Pages. Audited.
+  - Instagram (`publisher.ts` `instagramPublisher`): rows with `platform = 'instagram'`, one per brand that has an Instagram account. Photo or carousel through containers (`/{ig}/media`, poll `status_code`, `/media_publish`). Instagram only takes web pictures, so it uses the Etsy picture addresses (falls back to the listing's cached pictures at posting time). Daily limit is counted per brand and platform.
+  - Reels from listing pictures (`slideshow.ts`, `facebookReelPublisher`): ffmpeg builds a 1080x1920 slideshow (3 s per picture, 5 s for one), then start, upload, finish on `/{page}/video_reels`, the same steps as video Reels but on its own. It does not touch the video Queue or `FacebookAdapter`, and the temporary video is always removed.
+  - Auto-suggest (`autoSuggest`): a listing that goes live with `mature: false` and no flag is put in the review list for the default Pages.
+  - Seasonal countdowns (`calendar.ts`, `autoCountdowns`, `countdownLeadDays` default 14 and 7): once a day, a countdown post is written for any holiday that many days away, using covers of listings whose titles match the holiday words. Each event, year and lead is written once. Holidays are built in (New Year, Valentine's, St. Patrick's, Easter, Mother's Day, Father's Day, Back to school, Halloween, Thanksgiving, Christmas).
+- Not built: a link budget mode (no link limit seen on the Page composer), Instagram Reels, scheduling inside Meta (posts go out from ELO at their time).
 
 ## Etsy facts the code relies on (checked against Etsy's published OpenAPI)
 

@@ -1,5 +1,5 @@
 import type { Db } from '../../db'
-import { FB_DEFAULTS, type FbIntent, type FbPostStatus, type FbSettings } from '@shared/venturesFacebook'
+import { FB_DEFAULTS, type FbIntent, type FbPlatform, type FbPostStatus, type FbSettings } from '@shared/venturesFacebook'
 
 export interface FbRow {
   id: number
@@ -7,6 +7,7 @@ export interface FbRow {
   listing_id: string
   brand_id: number
   page_id: string | null
+  platform: FbPlatform
   status: FbPostStatus
   post_kind: string
   block_reason: string | null
@@ -70,8 +71,8 @@ export class FacebookStore {
     return Number(
       this.db
         .prepare(
-          `INSERT INTO venture_facebook_posts (storefront, listing_id, brand_id, page_id, status, post_kind, block_reason, warnings_json, share_url, caption, image, priority, dry_run, images_json, title, refs_json, created_at, updated_at)
-           VALUES (@sf, @listing_id, @brand_id, @page_id, @status, @post_kind, @block_reason, @warnings_json, @share_url, @caption, @image, @priority, @dry_run, @images_json, @title, @refs_json, @now, @now)`,
+          `INSERT INTO venture_facebook_posts (storefront, listing_id, brand_id, page_id, platform, status, post_kind, block_reason, warnings_json, share_url, caption, image, priority, dry_run, images_json, title, refs_json, created_at, updated_at)
+           VALUES (@sf, @listing_id, @brand_id, @page_id, @platform, @status, @post_kind, @block_reason, @warnings_json, @share_url, @caption, @image, @priority, @dry_run, @images_json, @title, @refs_json, @now, @now)`,
         )
         .run({ ...r, sf: this.sf, now }).lastInsertRowid,
     )
@@ -92,23 +93,33 @@ export class FacebookStore {
     return this.db.prepare('SELECT * FROM venture_facebook_posts WHERE storefront = ? AND listing_id = ? ORDER BY id DESC').all(this.sf, listingId) as FbRow[]
   }
   /** Rows that block a repeat share of the same listing on the same Page. */
-  recentFor(listingId: string, brandId: number, sinceIso: string): FbRow[] {
+  recentFor(listingId: string, brandId: number, platform: FbPlatform, sinceIso: string): FbRow[] {
     return this.db
       .prepare(
-        `SELECT * FROM venture_facebook_posts WHERE storefront = ? AND listing_id = ? AND brand_id = ? AND created_at >= ?
+        `SELECT * FROM venture_facebook_posts WHERE storefront = ? AND listing_id = ? AND brand_id = ? AND platform = ? AND created_at >= ?
          AND status IN ('needs_review','queued','posted')`,
       )
-      .all(this.sf, listingId, brandId, sinceIso) as FbRow[]
+      .all(this.sf, listingId, brandId, platform, sinceIso) as FbRow[]
   }
   /** Posts and dry runs that went out on this Page since the given time, newest first. */
-  sentSince(brandId: number, sinceIso: string): FbRow[] {
+  sentSince(brandId: number, platform: FbPlatform, sinceIso: string): FbRow[] {
     return this.db
-      .prepare(`SELECT * FROM venture_facebook_posts WHERE storefront = ? AND brand_id = ? AND status IN ('posted','dry_run') AND posted_at >= ? ORDER BY posted_at DESC`)
-      .all(this.sf, brandId, sinceIso) as FbRow[]
+      .prepare(`SELECT * FROM venture_facebook_posts WHERE storefront = ? AND brand_id = ? AND platform = ? AND status IN ('posted','dry_run') AND posted_at >= ? ORDER BY posted_at DESC`)
+      .all(this.sf, brandId, platform, sinceIso) as FbRow[]
   }
   due(nowIso: string): FbRow[] {
     return this.db
       .prepare(`SELECT * FROM venture_facebook_posts WHERE storefront = ? AND status = 'queued' AND (next_try_at IS NULL OR next_try_at <= ?) ORDER BY priority DESC, id ASC`)
       .all(this.sf, nowIso) as FbRow[]
+  }
+
+  /** Small markers, for example which countdowns were already written. */
+  getMark(key: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM venture_state WHERE storefront = ? AND key = ?').get(this.sf, `fb_mark:${key}`)
+  }
+  setMark(key: string): void {
+    this.db
+      .prepare("INSERT INTO venture_state (storefront, key, value) VALUES (?, ?, '1') ON CONFLICT(storefront, key) DO NOTHING")
+      .run(this.sf, `fb_mark:${key}`)
   }
 }

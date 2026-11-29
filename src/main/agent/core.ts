@@ -90,6 +90,7 @@ export interface AgentServices {
   reconciler?: import('../pipeline/reconcile').Reconciler
   /** B.E.T.H.'s Etsy draft listings. Missing in the Inbox watcher. */
   ventureDrafts?: () => import('../ventures/drafts').DraftService | null
+  ventureFacebook?: () => import('../ventures/facebook/poster').FacebookPoster | null
   /** The app-wide audit log. */
   audit?: import('../pipeline/auditEvents').AuditEvents
   /** Tells the owner something (Telegram and a message on screen), for example when a bot changes a post. */

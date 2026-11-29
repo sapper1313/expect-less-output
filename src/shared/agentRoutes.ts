@@ -6,6 +6,8 @@ import {
   DraftParams,
   UpdateDraftBody,
   ActivateOut,
+  FacebookShopPostBody,
+  FacebookShopPostOut,
   ActivityOut,
   ActivityQuery,
   AddSkillBody,
@@ -582,6 +584,19 @@ export const ROUTES: RouteDef[] = [
     response: ActivateOut,
     success: 200,
     tool: 'activate_etsy_listing',
+    bot: true,
+  },
+  {
+    id: 'createFacebookShopPost',
+    method: 'POST',
+    path: '/v1/ventures/etsy/facebook/shop-posts',
+    summary: 'Queue a Facebook post about the whole shop (weekly roundup, sale, seasonal countdown or tip) for Josh to approve.',
+    description:
+      'Only the beth bot token and the owner token may call this. The post goes into the review list on the ELS Ventures Facebook tab and is never sent straight to Facebook: Josh approves it, and the master switch, posting hours and daily limit still apply. brandIds is any brands that have a Facebook Page connected. A roundup needs 2 to 5 listingIds (live listings ELO has seen) and writes its own words when caption is empty; sale, countdown and tip need a caption. includeLink defaults to on for roundup and sale and off for countdown and tip, and uses the shop address, never the www.etsy.com address. image, if sent, must be a web address. Posts with a word on the blocked list, or a mature or held listing, are returned with status blocked. This route cannot change the switch or the Pages. Every call is logged. Returns one entry per Page (and per Instagram account when instagram is true).',
+    body: FacebookShopPostBody,
+    response: FacebookShopPostOut,
+    success: 201,
+    tool: 'create_facebook_shop_post',
     bot: true,
   },
   {

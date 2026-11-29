@@ -30,7 +30,7 @@ function PostRow({ r, fb, onChange }: { r: FbPostRow; fb: FacebookApi; onChange:
     <li className="space-y-2 py-3 text-[13px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <b>{r.listingTitle}</b> <span className="text-muted">to {r.brandName}{r.pageName ? ` (${r.pageName})` : ''}{r.postKind === 'photo_link' ? '' : `, ${r.postKind === 'carousel' ? `swipe post, ${r.images.length} pictures` : r.postKind}`}</span>
+          <b>{r.listingTitle}</b> <span className="text-muted">to {r.platform === 'instagram' ? 'Instagram of ' : ''}{r.brandName}{r.pageName ? ` (${r.pageName})` : ''}{r.postKind === 'photo_link' ? '' : `, ${r.postKind === 'carousel' ? `swipe post, ${r.images.length} pictures` : r.postKind === 'reel' ? 'Reel from pictures' : r.postKind}`}</span>
         </div>
         <span className="rounded-full border border-line px-3 py-0.5 text-[12px]">{T.status[r.status]}</span>
       </div>
@@ -74,6 +74,7 @@ function NewShopPost({ fb, listings, onMade }: { fb: FacebookApi; listings?: () 
   const [picked, setPicked] = useState<string[]>([])
   const [caption, setCaption] = useState('')
   const [link, setLink] = useState(true)
+  const [instagram, setInstagram] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, run] = useBusy()
   const live = (all ?? []).filter((l) => l.state === 'active')
@@ -116,7 +117,10 @@ function NewShopPost({ fb, listings, onMade }: { fb: FacebookApi; listings?: () 
         {T.words}
         <Textarea rows={5} value={caption} placeholder={kind === 'roundup' ? T.wordsRoundupHint : ''} onChange={(e) => setCaption(e.target.value)} />
       </label>
-      <div className="mt-2"><Check checked={link} onChange={setLink}>{T.includeLink}</Check></div>
+      <div className="mt-2 space-y-1">
+        <div><Check checked={link} onChange={setLink}>{T.includeLink}</Check></div>
+        <div><Check checked={instagram} onChange={setInstagram}>{T.instagramLabel}</Check></div>
+      </div>
       {msg && <p className="mt-2 text-[13px]">{msg}</p>}
       <div className="mt-3">
         <Button
@@ -125,7 +129,7 @@ function NewShopPost({ fb, listings, onMade }: { fb: FacebookApi; listings?: () 
           onClick={() =>
             run(async () => {
               try {
-                const made = await fb.createShopPost({ kind, brandIds: brands, caption: caption.trim() || undefined, listingIds: kind === 'roundup' ? picked : undefined, includeLink: link })
+                const made = await fb.createShopPost({ kind, brandIds: brands, caption: caption.trim() || undefined, listingIds: kind === 'roundup' ? picked : undefined, includeLink: link, instagram })
                 setMsg(`Added ${made.length}. Approve it in the list below.`)
                 setCaption('')
                 setPicked([])
@@ -164,6 +168,8 @@ export function FacebookPage({ fb, listings }: { fb: FacebookApi; listings?: () 
           <div><Check checked={s.enabled} disabled={busy} onChange={(v) => save({ enabled: v })}>{T.switchLabel}</Check></div>
           <div><Check checked={s.dryRun} disabled={busy} onChange={(v) => save({ dryRun: v })}>{T.dryRunLabel}</Check></div>
           <div><Check checked={s.reviewFirst} disabled={busy} onChange={(v) => save({ reviewFirst: v })}>{T.reviewLabel}</Check></div>
+          <div><Check checked={s.autoSuggest} disabled={busy} onChange={(v) => save({ autoSuggest: v })}>{T.autoSuggestLabel}</Check></div>
+          <div><Check checked={s.autoCountdowns} disabled={busy} onChange={(v) => save({ autoCountdowns: v })}>{T.autoCountdownLabel}</Check></div>
         </div>
         <h3 className="mb-1 mt-4 text-[13px] font-semibold">{T.defaultPages}</h3>
         {pages && pages.length === 0 && <p className="text-[13px] text-muted">{T.noPages}</p>}
@@ -248,8 +254,10 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
   const [picked, setPicked] = useState<number[]>([])
   const [busy, run] = useBusy()
   const [carousel, setCarousel] = useState(false)
+  const [instagram, setInstagram] = useState(false)
+  const [reel, setReel] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const used = new Set((rows ?? []).filter((r) => ['needs_review', 'queued', 'posted'].includes(r.status)).map((r) => r.brandId))
+  const used = new Set((rows ?? []).filter((r) => r.platform === 'facebook' && r.postKind !== 'reel' && ['needs_review', 'queued', 'posted'].includes(r.status)).map((r) => r.brandId))
   return (
     <Card title={T.shareTitle}>
       <p className="mb-2 text-[12px] text-muted">{T.shareHelp}</p>
@@ -258,16 +266,20 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
         {pages?.map((p) => (
           <div key={p.brandId}>
             <Check
-              checked={picked.includes(p.brandId) || used.has(p.brandId)}
-              disabled={busy || used.has(p.brandId)}
+              checked={picked.includes(p.brandId) || (used.has(p.brandId) && !instagram && !reel)}
+              disabled={busy || (used.has(p.brandId) && !instagram && !reel)}
               onChange={(v) => setPicked(v ? [...picked, p.brandId] : picked.filter((x) => x !== p.brandId))}
             >
-              {p.brandName}{p.pageName ? ` (${p.pageName})` : ''}{used.has(p.brandId) ? ', already added' : ''}
+              {p.brandName}{p.pageName ? ` (${p.pageName})` : ''}{used.has(p.brandId) ? ', Facebook post already added' : ''}
             </Check>
           </div>
         ))}
       </div>
-      <div className="mt-2"><Check checked={carousel} onChange={setCarousel}>{T.carouselLabel}</Check></div>
+      <div className="mt-2 space-y-1">
+        <div><Check checked={carousel} onChange={setCarousel}>{T.carouselLabel}</Check></div>
+        <div><Check checked={instagram} onChange={setInstagram}>{T.instagramLabel}</Check></div>
+        <div><Check checked={reel} onChange={setReel}>{T.reelLabel}</Check></div>
+      </div>
       {msg && <p className="mt-2 text-[13px]">{msg}</p>}
       <div className="mt-3">
         <Button
@@ -276,7 +288,7 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
           onClick={() =>
             run(async () => {
               try {
-                const made = await fb.share(listingId, picked, carousel)
+                const made = await fb.share(listingId, picked, { carousel, instagram, reel })
                 setMsg(made.length ? `Added ${made.length}. Open the Facebook tab to approve.` : 'Nothing was added. It may already be on that Page.')
                 setPicked([])
                 reload()
@@ -293,7 +305,7 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
         <ul className="mt-3 divide-y divide-line text-[13px]">
           {rows.map((r) => (
             <li key={r.id} className="flex justify-between py-1.5">
-              <span>{r.brandName}</span>
+              <span>{r.platform === 'instagram' ? 'Instagram of ' : ''}{r.brandName}{r.postKind === 'reel' ? ' (Reel)' : ''}</span>
               <span className="text-muted">{T.status[r.status]}</span>
             </li>
           ))}

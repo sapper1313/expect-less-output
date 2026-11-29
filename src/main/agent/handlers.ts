@@ -8,6 +8,7 @@ import { SLUG_ALIASES, canonicalSlug, channelAllowed, type DropRow } from '@shar
 import { channelState } from '../pipeline/state'
 import type { Caller } from './bots'
 import { agentSetThumbnail } from './thumbnail'
+import { isOperator } from './bethActions'
 import {
   operatorCancel,
   operatorCreate,
@@ -481,6 +482,18 @@ export const HANDLERS: Record<string, (c: Ctx) => unknown | Promise<unknown>> = 
     const d = s.ventureDrafts?.()
     if (!d) throw new AgentError(404, 'not_found', 'ELS Ventures is not available.')
     return d.activate(caller, params.id)
+  },
+
+  createFacebookShopPost: async ({ s, body, caller }) => {
+    const f = s.ventureFacebook?.()
+    if (!f) throw new AgentError(404, 'not_found', 'ELS Ventures is not available.')
+    const who = caller.kind === 'owner' ? 'josh' : caller.actor
+    if (caller.kind !== 'owner' && !isOperator(caller.bot)) {
+      s.audit?.write({ actor: who, action: 'api.denied', target: 'facebook shop post', after: { reason: "Only the orchestrator token (beth) or the owner's token may queue Facebook posts." } })
+      throw new AgentError(403, 'forbidden', "Only the orchestrator token (beth) or the owner's token may queue Facebook posts.")
+    }
+    const rows = await f.enqueueShop(body as never, who)
+    return { posts: rows.map((r) => ({ id: r.id, brandId: r.brandId, platform: r.platform, status: r.status, postKind: r.postKind, blockReason: r.blockReason })) }
   },
 
   setPostThumbnail: ({ s, params, body, caller }) => agentSetThumbnail(s, params.id, body, caller),

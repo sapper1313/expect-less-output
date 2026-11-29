@@ -48,7 +48,9 @@ import { DraftService } from './ventures/drafts'
 import { checkFilesIn, etsyDraftClient, resolveLocal } from './ventures/etsy/draftClient'
 import { FacebookStore } from './ventures/facebook/store'
 import { FacebookPoster } from './ventures/facebook/poster'
-import { facebookPublisher } from './ventures/facebook/publisher'
+import { facebookPublisher, facebookReelPublisher, instagramPublisher } from './ventures/facebook/publisher'
+import { makeSlideshow } from './ventures/facebook/slideshow'
+import ffmpegStatic from 'ffmpeg-static'
 import { VentureNotifier } from './ventures/notifications'
 import { MAIL_PASSWORD_KEY, MessagePoller, realImap } from './ventures/messages'
 import { EtsySyncer } from './ventures/etsy/sync'
@@ -89,7 +91,7 @@ import { pickAdapter } from './adapters/choose'
 import { YoutubeAdapter } from './adapters/youtube'
 import { FacebookAdapter } from './adapters/facebook'
 import { InstagramAdapter } from './adapters/instagram'
-import { metaUrls } from './meta/config'
+import { GRAPH_VERSION, metaUrls } from './meta/config'
 import { GraphClient } from './meta/graph'
 import { MetaService } from './meta/metaService'
 import { TikTokAdapter } from './adapters/tiktok'
@@ -808,6 +810,7 @@ async function boot(): Promise<void> {
 
   let telegramRef: TelegramAssistant | null = null
   let ventureDraftsRef: DraftService | null = null
+  let ventureFacebookRef: FacebookPoster | null = null
   let apiRef: ReturnType<typeof buildApi> | null = null
   const studio: Studio = new Studio({
     db,
@@ -1062,6 +1065,7 @@ async function boot(): Promise<void> {
       reconciler,
       audit: auditEvents,
       ventureDrafts: () => ventureDraftsRef,
+      ventureFacebook: () => ventureFacebookRef,
       bots,
       pipeline: { receive: (c, sc, f, a) => inbox.receive(c, sc, f, a) },
       episodes: () => studio.episodes,
@@ -1210,6 +1214,11 @@ async function boot(): Promise<void> {
     if (!acct?.externalId) throw new AdapterError('That brand has no Facebook Page connected.', 'permanent')
     return { acct, pageId: acct.externalId }
   }
+  const readDraftImage = async (path: string) => {
+    const real = resolveLocal(path, draftRoots())
+    const ext = extname(real).toLowerCase()
+    return { bytes: readFileSync(real), name: basename(real), type: ext === '.png' ? 'image/png' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/jpeg' }
+  }
   const ventureFacebook = new FacebookPoster({
     store: new FacebookStore(db),
     listing: (id) => ventureStore.getListing('etsy', id),
@@ -1218,23 +1227,46 @@ async function boot(): Promise<void> {
         .list(false)
         .flatMap((b) => {
           const a = brands.listAccounts(b.id).find((x) => x.platform === 'facebook' && x.externalId)
-          return a ? [{ brandId: b.id, brandName: b.name, pageName: a.displayName, mode: a.mode }] : []
+          return a ? [{ brandId: b.id, brandName: b.name, pageName: a.displayName, mode: a.mode, hasInstagram: brands.listAccounts(b.id).some((x) => x.platform === 'instagram' && !!x.externalId) }] : []
         }),
-    publisher: facebookPublisher({
-      graph,
-      page: (brandId) => {
-        const { acct, pageId } = facebookPage(brandId)
-        return { pageId, token: meta.tokenForAccount(acct) }
-      },
-      readImage: async (path) => {
-        const real = resolveLocal(path, draftRoots())
-        const ext = extname(real).toLowerCase()
-        return { bytes: readFileSync(real), name: basename(real), type: ext === '.png' ? 'image/png' : ext === '.gif' ? 'image/gif' : ext === '.webp' ? 'image/webp' : 'image/jpeg' }
-      },
-    }),
+    activeListings: () => ventureStore.listingRows('etsy').filter((l) => l.state === 'active').flatMap((l) => ventureStore.getListing('etsy', l.id) ?? []),
+    publisher: {
+      ...facebookPublisher({
+        graph,
+        page: (brandId) => {
+          const { acct, pageId } = facebookPage(brandId)
+          return { pageId, token: meta.tokenForAccount(acct) }
+        },
+        readImage: readDraftImage,
+      }),
+      ...instagramPublisher({
+        graph,
+        account: (brandId) => {
+          const acct = brands.listAccounts(brandId).find((a) => a.platform === 'instagram' && a.externalId)
+          if (!acct?.externalId) throw new AdapterError('That brand has no Instagram account connected.', 'permanent')
+          return { igId: acct.externalId, token: meta.tokenForAccount(acct) }
+        },
+      }),
+      ...facebookReelPublisher({
+        graph,
+        page: (brandId) => {
+          const { acct, pageId } = facebookPage(brandId)
+          return { pageId, token: meta.tokenForAccount(acct) }
+        },
+        rupload: mUrls.rupload,
+        graphVersion: GRAPH_VERSION,
+        makeVideo: (images) =>
+          makeSlideshow({
+            ffmpeg: (ffmpegStatic as unknown as string).replace('app.asar' + '/', 'app.asar.unpacked/'),
+            images,
+            readImage: readDraftImage,
+          }),
+      }),
+    },
     audit: auditEvents,
     alert: (headline, detail) => notifier.failure(headline, detail, { kind: 'other' }),
   })
+  ventureFacebookRef = ventureFacebook
   setInterval(() => void ventureFacebook.tick().catch(() => {}), 60_000)
   ventureDraftsRef = new DraftService({
     facebook: {

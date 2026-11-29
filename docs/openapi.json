@@ -7862,6 +7862,12 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 100
+                      },
+                      "instagram": {
+                        "type": "boolean"
+                      },
+                      "reel": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -8063,6 +8069,12 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 100
+                      },
+                      "instagram": {
+                        "type": "boolean"
+                      },
+                      "reel": {
+                        "type": "boolean"
                       }
                     },
                     "additionalProperties": false
@@ -8232,6 +8244,172 @@
           },
           "404": {
             "description": "No such post.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ventures/etsy/facebook/shop-posts": {
+      "post": {
+        "operationId": "createFacebookShopPost",
+        "summary": "Queue a Facebook post about the whole shop (weekly roundup, sale, seasonal countdown or tip) for Josh to approve.",
+        "description": "Only the beth bot token and the owner token may call this. The post goes into the review list on the ELS Ventures Facebook tab and is never sent straight to Facebook: Josh approves it, and the master switch, posting hours and daily limit still apply. brandIds is any brands that have a Facebook Page connected. A roundup needs 2 to 5 listingIds (live listings ELO has seen) and writes its own words when caption is empty; sale, countdown and tip need a caption. includeLink defaults to on for roundup and sale and off for countdown and tip, and uses the shop address, never the www.etsy.com address. image, if sent, must be a web address. Posts with a word on the blocked list, or a mature or held listing, are returned with status blocked. This route cannot change the switch or the Pages. Every call is logged. Returns one entry per Page (and per Instagram account when instagram is true).",
+        "x-mcp-tool": "create_facebook_shop_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "roundup",
+                      "sale",
+                      "countdown",
+                      "tip"
+                    ]
+                  },
+                  "brandIds": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "caption": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "listingIds": {
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                    }
+                  },
+                  "includeLink": {
+                    "type": "boolean"
+                  },
+                  "image": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "pattern": "^https:\\/\\/"
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "instagram": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "brandIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "posts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "brandId": {
+                            "type": "number"
+                          },
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "facebook",
+                              "instagram"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "postKind": {
+                            "type": "string"
+                          },
+                          "blockReason": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "brandId",
+                          "platform",
+                          "status",
+                          "postKind",
+                          "blockReason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "posts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request did not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed. For example code drafts_only while agents are limited to drafts.",
             "content": {
               "application/json": {
                 "schema": {

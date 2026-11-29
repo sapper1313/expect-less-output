@@ -858,6 +858,13 @@ Posts that mention mature or swearing words, and the two held iPhone products, a
 - On a listing, tick **Use up to 4 pictures** before clicking **Add to the review list** to make a swipe through post.
 - On the Facebook tab, **New shop post** makes a post about the whole shop: a weekly roundup (pick 2 to 5 listings and ELO writes the words, or write your own), a sale announcement, a seasonal countdown, or a tip with no link. Tick the Pages, click **Add to the review list**, then approve it in the list like any other post. The same hours, daily limit and blocked words apply.
 
+### Instagram, Reels and automatic posts (0.24.0)
+
+- On a listing, under **Share on Facebook Pages**, tick **Also post on the Instagram account** to add an Instagram post for each chosen channel that has Instagram connected. Instagram only takes pictures that are already on Etsy, so a brand new listing may wait for the next Etsy sync.
+- Tick **Also make a Reel from the listing pictures** to turn up to 4 pictures into a short vertical video for the Facebook Page. Your normal video Reels are not affected.
+- On the Facebook tab, **Suggest new listings automatically** puts each new family safe listing in the review list. **Write holiday countdown posts automatically** writes "14 days until Christmas" and "7 days until Christmas" style posts (and the same for other holidays) once a day. Nothing posts without your approval.
+- Beth can queue shop posts herself. They land in the same review list.
+
 ### Website links
 
 In Setup Channels, Website, each channel now has an **Etsy shop link** next to YouTube, TikTok and the others. Paste your shop address (it must start with https://). The website itself needs a small change to show the Etsy link.

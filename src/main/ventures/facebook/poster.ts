@@ -1,20 +1,29 @@
 import { AgentError } from '../../agent/core'
 import { toEastern } from '@shared/time'
 import type { ListingDetail } from '@shared/ventures'
-import type { FbIntent, FbPageChoice, FbPostKind, FbPostRow, FbSettings, FbShopPostInput } from '@shared/venturesFacebook'
+import type { FbIntent, FbPageChoice, FbPlatform, FbPostKind, FbPostRow, FbSettings, FbShopPostInput } from '@shared/venturesFacebook'
+import { dueCountdowns } from './calendar'
 import { AI_LINE, buildCaption, checkEligible, scanProfanity, shareUrl, type ListingFacts } from './rules'
 import type { FacebookStore, FbRow } from './store'
 
 export interface FbPublisher {
   /** Posts one photo with its caption to the Page of this brand. `image` is a web address or a local file path. */
   publishPhoto(a: { brandId: number; image: string | null; /** Several pictures make a carousel. */ images?: string[]; caption: string }): Promise<{ postId: string; url: string }>
+  /** A Reel made from pictures, on the Facebook Page of this brand. */
+  publishReel?(a: { brandId: number; images: string[]; caption: string }): Promise<{ postId: string; url: string }>
+  /** A photo or carousel on the Instagram account of this brand. Web pictures only. */
+  publishInstagram?(a: { brandId: number; images: string[]; caption: string }): Promise<{ postId: string; url: string }>
 }
+const isWeb = (u: string) => /^https:\/\//i.test(u)
+const permanent = (msg: string) => Object.assign(new Error(msg), { kind: 'permanent' })
 
 export interface FbPosterDeps {
   store: FacebookStore
   listing: (id: string) => ListingDetail | null
   /** Every brand that has a Facebook Page connected. Any of them can be a target. */
   pages: () => FbPageChoice[]
+  /** The live listings, used to pick pictures for seasonal countdowns. */
+  activeListings?: () => ListingDetail[]
   publisher: FbPublisher
   audit: { write(e: { actor: string; action: string; target?: string; after?: unknown }): void }
   alert: (headline: string, detail: string) => void
@@ -71,19 +80,20 @@ export class FacebookPoster {
   /** Called after a successful Etsy activation. Never throws. */
   async onActivated(listingId: string): Promise<void> {
     try {
+      const s = this.settings()
       const intent = this.d.store.getIntent(listingId)
-      if (!intent?.postToFacebook) return
-      await this.enqueue(listingId, { brandIds: intent.brandIds, actor: 'system' })
+      if (intent?.postToFacebook) await this.enqueue(listingId, { brandIds: intent.brandIds, actor: 'system' })
+      else if (s.autoSuggest && intent?.mature === false && s.defaultBrandIds.length) await this.enqueue(listingId, { actor: 'system', forceReview: true })
     } catch (e) {
       this.d.audit.write({ actor: 'system', action: 'ventures.facebook.fail', target: `etsy listing ${listingId}`, after: { reason: e instanceof Error ? e.message : 'unknown' } })
     }
   }
 
   /**
-   * Makes one row per Page for a listing. `manual` means a person ticked the Pages, which counts as their word that the listing
-   * is family safe. Everything else about the safety gates still applies.
+   * Makes one row per Page (and per Instagram account when asked) for a listing. `manual` means a person ticked the Pages, which
+   * counts as their word that the listing is family safe. Everything else about the safety gates still applies.
    */
-  async enqueue(listingId: string, o: { brandIds?: number[]; manual?: boolean; carousel?: boolean; actor?: string } = {}): Promise<FbPostRow[]> {
+  async enqueue(listingId: string, o: { brandIds?: number[]; manual?: boolean; carousel?: boolean; reel?: boolean; instagram?: boolean; forceReview?: boolean; actor?: string } = {}): Promise<FbPostRow[]> {
     const actor = o.actor ?? 'josh'
     const s = this.settings()
     const intent = this.d.store.getIntent(listingId)
@@ -98,47 +108,61 @@ export class FacebookPoster {
     if (!facts) throw new AgentError(404, 'not_found', 'ELO has not seen that listing yet.')
     const listing = this.d.listing(listingId)!
     const since = this.iso(this.now() - s.dedupeDays * DAY)
+    const wantIg = o.instagram ?? intent?.instagram ?? false
+    const wantReel = o.reel ?? intent?.reel ?? false
     for (const brandId of ids) {
       const page = pages.find((p) => p.brandId === brandId)
       if (!page) {
         this.d.audit.write({ actor, action: 'ventures.facebook.block', target: `etsy listing ${listingId}`, after: { brandId, reason: 'That brand has no Facebook Page connected.' } })
         continue
       }
-      if (this.d.store.recentFor(listingId, brandId, since).length) continue
       const link = shareUrl(s.shopSubdomain, listingId)
       const caption = buildCaption(facts, link, { caption: intent?.caption, hashtags: intent?.hashtags })
       const verdict = checkEligible(facts, caption, { trustFamilySafe: !!o.manual })
       const wanted = intent?.images?.length ? intent.images : listing.images
-      const images = intent?.images && intent.images.length > 1 ? wanted.slice(0, 4) : o.carousel && wanted.length > 1 ? wanted.slice(0, 4) : wanted.slice(0, 1)
-      const image = images[0] ?? null
-      const status = !verdict.ok ? 'blocked' : s.reviewFirst || verdict.warnings.length ? 'needs_review' : 'queued'
-      const id = this.d.store.insert(
-        {
-          listing_id: listingId,
-          brand_id: brandId,
-          page_id: null,
-          status,
-          post_kind: images.length > 1 ? 'carousel' : 'photo_link',
-          images_json: JSON.stringify(images),
-          title: null,
-          refs_json: '[]',
-          block_reason: verdict.ok ? null : verdict.reason,
-          warnings_json: JSON.stringify(verdict.ok ? verdict.warnings : []),
-          share_url: link,
-          caption,
-          image,
-          priority: intent?.priority ?? 50,
-          dry_run: s.dryRun || page.mode !== 'live' ? 1 : 0,
-        },
-        this.iso(),
-      )
-      out.push(id)
-      this.d.audit.write({
-        actor,
-        action: verdict.ok ? 'ventures.facebook.enqueue' : 'ventures.facebook.block',
-        target: `etsy listing ${listingId}`,
-        after: { brandId, status, reason: verdict.ok ? undefined : verdict.reason },
-      })
+      const fbImages = wantReel ? wanted.slice(0, 4) : intent?.images && intent.images.length > 1 ? wanted.slice(0, 4) : o.carousel && wanted.length > 1 ? wanted.slice(0, 4) : wanted.slice(0, 1)
+      const webPics = (wanted.filter(isWeb).length ? wanted.filter(isWeb) : listing.images.filter(isWeb)).slice(0, 4)
+      const igImages = fbImages.length > 1 || (o.carousel && webPics.length > 1) ? webPics : webPics.slice(0, 1)
+      const platforms: FbPlatform[] = wantIg && page.hasInstagram ? ['facebook', 'instagram'] : ['facebook']
+      for (const platform of platforms) {
+        if (this.d.store.recentFor(listingId, brandId, platform, since).length) continue
+        const images = platform === 'instagram' ? igImages : fbImages
+        const kind: FbPostKind = platform === 'facebook' && wantReel ? 'reel' : images.length > 1 ? 'carousel' : 'photo_link'
+        const warnings = verdict.ok ? [...verdict.warnings] : []
+        let reason = verdict.ok ? null : verdict.reason
+        if (!reason && kind === 'reel' && !images.length) reason = 'A Reel needs at least one picture, and this listing has none yet.'
+        if (!reason && platform === 'instagram' && !images.length) warnings.push('Instagram needs the Etsy picture. It will be sent after the next Etsy sync.')
+        const status = reason ? 'blocked' : s.reviewFirst || warnings.length || o.forceReview ? 'needs_review' : 'queued'
+        out.push(
+          this.d.store.insert(
+            {
+              listing_id: listingId,
+              brand_id: brandId,
+              page_id: null,
+              platform,
+              status,
+              post_kind: kind,
+              images_json: JSON.stringify(images),
+              title: null,
+              refs_json: '[]',
+              block_reason: reason,
+              warnings_json: JSON.stringify(warnings),
+              share_url: link,
+              caption,
+              image: images[0] ?? null,
+              priority: intent?.priority ?? 50,
+              dry_run: s.dryRun || page.mode !== 'live' ? 1 : 0,
+            },
+            this.iso(),
+          ),
+        )
+        this.d.audit.write({
+          actor,
+          action: reason ? 'ventures.facebook.block' : 'ventures.facebook.enqueue',
+          target: `etsy listing ${listingId}`,
+          after: { brandId, platform, status, reason: reason ?? undefined },
+        })
+      }
     }
     return out.map((i) => this.row(this.d.store.get(i)!))
   }
@@ -185,29 +209,34 @@ export class FacebookPoster {
     for (const brandId of [...new Set(input.brandIds)]) {
       const page = pages.find((p) => p.brandId === brandId)
       if (!page) continue
-      const status = reason ? 'blocked' : 'needs_review'
-      const id = this.d.store.insert(
-        {
-          listing_id: `shop-${input.kind}-${this.now()}-${brandId}`,
-          brand_id: brandId,
-          page_id: null,
-          status,
-          post_kind: input.kind,
-          images_json: JSON.stringify(images),
-          title: input.title?.trim() || { roundup: 'Weekly roundup', sale: 'Sale announcement', countdown: 'Seasonal countdown', tip: 'Tip' }[input.kind],
-          refs_json: JSON.stringify(ids),
-          block_reason: reason,
-          warnings_json: '[]',
-          share_url: includeLink ? link : '',
-          caption,
-          image: images[0] ?? null,
-          priority: input.kind === 'sale' ? 80 : input.kind === 'roundup' ? 60 : 40,
-          dry_run: s.dryRun || page.mode !== 'live' ? 1 : 0,
-        },
-        stamp,
-      )
-      out.push(id)
-      this.d.audit.write({ actor, action: reason ? 'ventures.facebook.block' : 'ventures.facebook.enqueue', target: `facebook ${input.kind} post`, after: { brandId, status, reason: reason ?? undefined } })
+      const platforms: FbPlatform[] = input.instagram && page.hasInstagram ? ['facebook', 'instagram'] : ['facebook']
+      for (const platform of platforms) {
+        const pics = platform === 'instagram' ? images.filter(isWeb) : images
+        const status = reason ? 'blocked' : 'needs_review'
+        const id = this.d.store.insert(
+          {
+            listing_id: `shop-${input.kind}-${this.now()}-${brandId}-${platform}`,
+            brand_id: brandId,
+            page_id: null,
+            platform,
+            status,
+            post_kind: input.kind,
+            images_json: JSON.stringify(pics),
+            title: input.title?.trim() || { roundup: 'Weekly roundup', sale: 'Sale announcement', countdown: 'Seasonal countdown', tip: 'Tip' }[input.kind],
+            refs_json: JSON.stringify(ids),
+            block_reason: reason,
+            warnings_json: JSON.stringify(platform === 'instagram' && !pics.length ? ['Instagram needs a web picture, and this post has none.'] : []),
+            share_url: includeLink ? link : '',
+            caption,
+            image: pics[0] ?? null,
+            priority: input.kind === 'sale' ? 80 : input.kind === 'roundup' ? 60 : 40,
+            dry_run: s.dryRun || page.mode !== 'live' ? 1 : 0,
+          },
+          stamp,
+        )
+        out.push(id)
+        this.d.audit.write({ actor, action: reason ? 'ventures.facebook.block' : 'ventures.facebook.enqueue', target: `facebook ${input.kind} post`, after: { brandId, platform, status, reason: reason ?? undefined } })
+      }
     }
     return out.map((i) => this.row(this.d.store.get(i)!))
   }
@@ -222,6 +251,7 @@ export class FacebookPoster {
       brandId: r.brand_id,
       brandName: page?.brandName ?? `Brand ${r.brand_id}`,
       pageName: page?.pageName ?? null,
+      platform: r.platform,
       status: r.status,
       postKind: r.post_kind as FbPostKind,
       images: JSON.parse(r.images_json) as string[],
@@ -286,21 +316,44 @@ export class FacebookPoster {
   async tick(): Promise<number> {
     const s = this.settings()
     if (!s.enabled) return 0
+    await this.countdowns().catch(() => {})
     const nowMs = this.now()
     const hour = toEastern(this.iso(nowMs)).hour
     if (hour < s.windowStartHour || hour >= s.windowEndHour) return 0
     let sent = 0
     const claimed = new Set<number>()
     for (const r of this.d.store.due(this.iso(nowMs))) {
-      if (claimed.has(r.brand_id)) continue
-      const recent = this.d.store.sentSince(r.brand_id, this.iso(nowMs - DAY))
+      const lane = r.brand_id * 10 + (r.platform === 'instagram' ? 1 : 0)
+      if (claimed.has(lane)) continue
+      const recent = this.d.store.sentSince(r.brand_id, r.platform, this.iso(nowMs - DAY))
       if (recent.length >= s.maxPostsPerDay) continue
       const last = recent[0]?.posted_at
       if (last && nowMs - Date.parse(last) < s.minHoursBetween * 3_600_000) continue
-      claimed.add(r.brand_id)
+      claimed.add(lane)
       if (await this.publish(r)) sent++
     }
     return sent
+  }
+
+  /** Once a day: writes a countdown post (into the review list) for any holiday that is a chosen number of days away. */
+  private async countdowns(): Promise<void> {
+    const s = this.settings()
+    if (!s.autoCountdowns || !s.defaultBrandIds.length) return
+    const nowMs = this.now()
+    const day = toEastern(this.iso(nowMs)).toISODate()!
+    if (this.d.store.getMark(`cd-day:${day}`)) return
+    this.d.store.setMark(`cd-day:${day}`)
+    for (const due of dueCountdowns(nowMs, s.countdownLeadDays)) {
+      if (this.d.store.getMark(due.key)) continue
+      this.d.store.setMark(due.key)
+      const picks = (this.d.activeListings?.() ?? []).filter((l) => l.state === 'active' && due.event.keywords.some((k) => l.title.toLowerCase().includes(k))).slice(0, 4)
+      const words = `${due.daysLeft} ${due.daysLeft === 1 ? 'day' : 'days'} until ${due.event.name}. ${due.event.line}`
+      try {
+        await this.enqueueShop({ kind: 'countdown', brandIds: s.defaultBrandIds, caption: words, listingIds: picks.map((l) => l.id), includeLink: true, title: `${due.event.name} countdown` }, 'system')
+      } catch (e) {
+        this.d.audit.write({ actor: 'system', action: 'ventures.facebook.fail', target: `facebook countdown ${due.key}`, after: { reason: e instanceof Error ? e.message : 'unknown' } })
+      }
+    }
   }
 
   private async publish(r: FbRow): Promise<boolean> {
@@ -330,7 +383,18 @@ export class FacebookPoster {
       return true
     }
     try {
-      const res = await this.d.publisher.publishPhoto({ brandId: r.brand_id, image: r.image, images: JSON.parse(r.images_json) as string[], caption: r.caption })
+      const images = JSON.parse(r.images_json) as string[]
+      let res: { postId: string; url: string }
+      if (r.platform === 'instagram') {
+        if (!this.d.publisher.publishInstagram) throw permanent('Instagram posting is not available.')
+        const web = images.filter(isWeb).length ? images.filter(isWeb) : (this.d.listing(r.listing_id)?.images ?? []).filter(isWeb).slice(0, images.length > 1 ? 4 : 1)
+        res = await this.d.publisher.publishInstagram({ brandId: r.brand_id, images: web, caption: r.caption })
+      } else if (r.post_kind === 'reel') {
+        if (!this.d.publisher.publishReel) throw permanent('Reels from pictures are not available.')
+        res = await this.d.publisher.publishReel({ brandId: r.brand_id, images, caption: r.caption })
+      } else {
+        res = await this.d.publisher.publishPhoto({ brandId: r.brand_id, image: r.image, images, caption: r.caption })
+      }
       this.d.store.update(r.id, { status: 'posted', posted_at: stamp, fb_post_id: res.postId, fb_post_url: res.url, last_error: null }, stamp)
       this.d.audit.write({ actor: 'system', action: 'ventures.facebook.post', target, after: { brandId: r.brand_id, postId: res.postId } })
       return true

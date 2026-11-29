@@ -152,7 +152,7 @@ export async function handleAgentRequest(
   } catch (e) {
     if (e instanceof ZodError) {
       // Etsy draft routes log every refusal, including a request that tried to set a state.
-      if (route.id === 'createEtsyDraft' || route.id === 'updateEtsyDraft' || route.id === 'activateEtsyListing')
+      if (route.id === 'createEtsyDraft' || route.id === 'updateEtsyDraft' || route.id === 'activateEtsyListing' || route.id === 'createFacebookShopPost')
         s.audit?.write({
           actor: caller.kind === 'owner' ? 'josh' : caller.actor,
           action: 'api.denied',

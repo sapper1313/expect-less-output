@@ -22,7 +22,7 @@ function setup(o: { live?: boolean; onActivatedThrows?: boolean } = {}) {
   const poster = new FacebookPoster({
     store: fbStore,
     listing: (id) => store.getListing('etsy', id),
-    pages: () => [{ brandId: 1, brandName: 'Expect Less', pageName: 'Expect Less', mode: 'live' }],
+    pages: () => [{ brandId: 1, brandName: 'Expect Less', pageName: 'Expect Less', mode: 'live', hasInstagram: false }],
     publisher: { publishPhoto: async () => ({ postId: 'x', url: 'u' }) },
     audit: { write: () => {} },
     alert: () => {},

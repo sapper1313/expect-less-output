@@ -260,6 +260,8 @@ const facebookBlock = z
     hashtags: z.array(z.string().trim().min(1).max(30)).max(5).optional(),
     images: z.array(z.string().min(1).max(1000)).max(4).optional(),
     priority: z.number().int().min(0).max(100).optional(),
+    instagram: z.boolean().optional(),
+    reel: z.boolean().optional(),
   })
   .strict()
 const facebookFields = {
@@ -290,6 +292,32 @@ export const UpdateDraftBody = z
 export const DraftParams = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) })
 export const DraftOut = z.object({ id: z.string(), state: z.literal('draft'), pending: z.boolean() })
 export const ActivateOut = z.object({ id: z.string(), state: z.literal('active'), url: z.string() })
+// A post about the whole shop (roundup, sale, countdown, tip). It goes to Josh's review list and never straight to Facebook.
+export const FacebookShopPostBody = z
+  .object({
+    kind: z.enum(['roundup', 'sale', 'countdown', 'tip']),
+    brandIds: z.array(z.number().int().min(1)).min(1).max(20),
+    caption: z.string().trim().min(1).max(2000).optional(),
+    listingIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,40}$/)).max(5).optional(),
+    includeLink: z.boolean().optional(),
+    // Web pictures only. An agent cannot point this at a file on the Mac.
+    image: z.string().url().regex(/^https:\/\//).max(1000).optional(),
+    title: z.string().trim().min(1).max(80).optional(),
+    instagram: z.boolean().optional(),
+  })
+  .strict()
+export const FacebookShopPostOut = z.object({
+  posts: z.array(
+    z.object({
+      id: z.number(),
+      brandId: z.number(),
+      platform: z.enum(['facebook', 'instagram']),
+      status: z.string(),
+      postKind: z.string(),
+      blockReason: z.string().nullable(),
+    }),
+  ),
+})
 export type DraftListingInput = z.infer<typeof DraftListingBody>
 export type UpdateDraftInput = z.infer<typeof UpdateDraftBody>
 
