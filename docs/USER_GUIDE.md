@@ -853,6 +853,11 @@ This is inside ELS Ventures. It does not touch your videos or the Queue.
 
 Posts that mention mature or swearing words, and the two held iPhone products, are blocked and cannot be approved. If a post fails, read the red message, fix it (for a dead login click Reconnect Meta), then click **Put back in review**.
 
+### Swipe posts and shop posts (0.23.0)
+
+- On a listing, tick **Use up to 4 pictures** before clicking **Add to the review list** to make a swipe through post.
+- On the Facebook tab, **New shop post** makes a post about the whole shop: a weekly roundup (pick 2 to 5 listings and ELO writes the words, or write your own), a sale announcement, a seasonal countdown, or a tip with no link. Tick the Pages, click **Add to the review list**, then approve it in the list like any other post. The same hours, daily limit and blocked words apply.
+
 ### Website links
 
 In Setup Channels, Website, each channel now has an **Etsy shop link** next to YouTube, TikTok and the others. Paste your shop address (it must start with https://). The website itself needs a small change to show the Etsy link.

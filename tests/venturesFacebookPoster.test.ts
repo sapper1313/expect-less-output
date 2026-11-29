@@ -22,12 +22,12 @@ function harness(opts: { publisher?: FbPublisher; l?: Partial<ListingDetail> } =
   const store = new FacebookStore(makeEnv().db)
   const audits: string[] = []
   const alerts: string[] = []
-  const published: Array<{ brandId: number; caption: string }> = []
+  const published: Array<{ brandId: number; caption: string; images?: string[]; image?: string | null }> = []
   let now = NOON
   const publisher: FbPublisher = opts.publisher ?? { publishPhoto: async (a) => (published.push(a), { postId: 'p1', url: 'https://www.facebook.com/p1' }) }
   const poster = new FacebookPoster({
     store,
-    listing: (id) => (id === '100' ? listing(opts.l) : null),
+    listing: (id) => (id === '100' ? listing(opts.l) : id === '200' ? listing({ id: '200', title: 'Weekly Planner Printable', images: ['https://i.etsystatic.com/b.jpg', 'https://i.etsystatic.com/b2.jpg'] }) : id === '404' ? null : listing({ id, title: id === '300' ? 'Kids Preschool Worksheets' : `Puzzle Book ${id}` })),
     pages: () => PAGES,
     publisher,
     audit: { write: (e) => void audits.push(e.action) },
@@ -178,6 +178,90 @@ describe('FacebookPoster review and publish', () => {
     h.poster.setSettings({ enabled: true, dryRun: false })
     await queued(h)
     h.store.saveIntent('100', { postToFacebook: true, mature: true })
+    await h.poster.tick()
+    expect(h.poster.list()[0].status).toBe('blocked')
+    expect(h.published).toHaveLength(0)
+  })
+})
+
+describe('carousels', () => {
+  it('makes a carousel when more than one picture is asked for, up to four', async () => {
+    const h = harness()
+    h.store.saveIntent('100', { postToFacebook: true, mature: false, images: ['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg', '/e.jpg'] })
+    const [r] = await h.poster.enqueue('100', { brandIds: [1] })
+    expect(r.postKind).toBe('carousel')
+    expect(r.images).toEqual(['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg'])
+  })
+  it('a manual share can ask for the listing pictures as a carousel', async () => {
+    const h = harness({ l: { images: ['https://x/1.jpg', 'https://x/2.jpg', 'https://x/3.jpg'] } })
+    const [r] = await h.poster.enqueue('100', { brandIds: [1], manual: true, carousel: true })
+    expect(r.postKind).toBe('carousel')
+    expect(r.images).toHaveLength(3)
+    const single = await h.poster.enqueue('100', { brandIds: [2], manual: true })
+    expect(single[0].postKind).toBe('photo_link')
+  })
+  it('sends every picture to the publisher', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: false })
+    h.store.saveIntent('100', { postToFacebook: true, mature: false, images: ['/a.jpg', '/b.jpg'] })
+    const [r] = await h.poster.enqueue('100', { brandIds: [1] })
+    h.poster.approve(r.id)
+    await h.poster.tick()
+    expect(h.published[0].images).toEqual(['/a.jpg', '/b.jpg'])
+  })
+})
+
+describe('shop posts', () => {
+  it('makes a weekly roundup of 2 to 5 listings with the shop link, as a carousel of their covers', async () => {
+    const h = harness()
+    const rows = await h.poster.enqueueShop({ kind: 'roundup', brandIds: [1, 2], listingIds: ['100', '200'] })
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toMatchObject({ postKind: 'roundup', status: 'needs_review', shareUrl: 'https://expectlessmedia.etsy.com' })
+    expect(rows[0].caption).toContain('Large Print Christmas Word Search')
+    expect(rows[0].caption).toContain('Weekly Planner Printable')
+    expect(rows[0].caption).toContain('https://expectlessmedia.etsy.com')
+    expect(rows[0].images).toHaveLength(2)
+    await expect(h.poster.enqueueShop({ kind: 'roundup', brandIds: [1], listingIds: ['100'] })).rejects.toThrow()
+    await expect(h.poster.enqueueShop({ kind: 'roundup', brandIds: [1], listingIds: ['100', '200', '300', '400', '500', '600'] })).rejects.toThrow()
+  })
+  it('a tip has no link unless asked, and keeps the words that were written', async () => {
+    const h = harness()
+    const [r] = await h.poster.enqueueShop({ kind: 'tip', brandIds: [1], caption: 'How to print at home: choose Actual Size.', title: 'Printing tip' })
+    expect(r.caption).not.toContain('etsy.com')
+    expect(r.listingTitle).toBe('Printing tip')
+    expect(r.postKind).toBe('tip')
+  })
+  it('a sale announcement needs words and gets the shop link', async () => {
+    const h = harness()
+    const [r] = await h.poster.enqueueShop({ kind: 'sale', brandIds: [1], caption: '25% off this weekend only.' })
+    expect(r.caption).toContain('https://expectlessmedia.etsy.com')
+    await expect(h.poster.enqueueShop({ kind: 'sale', brandIds: [1], caption: '  ' })).rejects.toThrow()
+  })
+  it('blocks a bad word in the words, a mature or held listing in a roundup, and can still be approved when clean', async () => {
+    const h = harness()
+    const [rude] = await h.poster.enqueueShop({ kind: 'tip', brandIds: [1], caption: 'well shit' })
+    expect(rude.status).toBe('blocked')
+    h.store.saveIntent('200', { postToFacebook: false, mature: true })
+    const [mature] = await h.poster.enqueueShop({ kind: 'roundup', brandIds: [1], listingIds: ['100', '200'] })
+    expect(mature.status).toBe('blocked')
+    h.store.saveIntent('200', { postToFacebook: false, mature: false, product: '05-iphone-safety-sheets' })
+    const [held] = await h.poster.enqueueShop({ kind: 'roundup', brandIds: [1], listingIds: ['100', '200'] })
+    expect(held.status).toBe('blocked')
+  })
+  it('goes out through the same switch, hours and daily limit as listing posts', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: false })
+    const [r] = await h.poster.enqueueShop({ kind: 'tip', brandIds: [1], caption: 'Tip.' })
+    h.poster.approve(r.id)
+    expect(await h.poster.tick()).toBe(1)
+    expect(h.published[0].caption).toContain('Tip.')
+  })
+  it('re-checks a roundup at posting time', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: false })
+    const [r] = await h.poster.enqueueShop({ kind: 'roundup', brandIds: [1], listingIds: ['100', '200'] })
+    h.poster.approve(r.id)
+    h.store.saveIntent('200', { postToFacebook: false, mature: true })
     await h.poster.tick()
     expect(h.poster.list()[0].status).toBe('blocked')
     expect(h.published).toHaveLength(0)

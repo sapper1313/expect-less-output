@@ -644,8 +644,13 @@ export function buildApi(d: ApiDeps): Api {
       pages: async () => d.ventureFacebook.pages(),
       list: async () => d.ventureFacebook.list(),
       forListing: async (id) => d.ventureFacebook.forListing(id),
-      share: async (id, brandIds) => {
-        const rows = await d.ventureFacebook.enqueue(id, { brandIds, manual: true })
+      share: async (id, brandIds, carousel) => {
+        const rows = await d.ventureFacebook.enqueue(id, { brandIds, manual: true, carousel: !!carousel })
+        d.emit()
+        return rows
+      },
+      createShopPost: async (input) => {
+        const rows = await d.ventureFacebook.enqueueShop(input)
         d.emit()
         return rows
       },

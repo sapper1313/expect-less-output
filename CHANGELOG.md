@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 Facebook phase 2: swipe posts and shop posts
+
+- A listing can be shared as a swipe through post of up to 4 pictures.
+- New **New shop post** card on the Facebook tab: weekly roundup, sale announcement, seasonal countdown and tip posts, to any Pages you tick. They use the same review list, safety words, switch, hours and daily limit.
+- Not yet: Reels from listing pictures, Instagram, automatic suggestions.
+
 ## 0.22.2 Sort the Facebook posts
 
 - Facebook tab: the posts list can be sorted by Listing, Page, Status, Added or Posted. Click a heading once for ascending, again for descending.

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { COPY } from '@shared/copy'
 import type { Api } from '@shared/api'
 import type { FbPostRow } from '@shared/venturesFacebook'
-import { Button, Check, Input, Textarea, useBusy } from '../ui'
+import { Button, Check, Input, Select, Textarea, useBusy } from '../ui'
+import type { FbShopKind } from '@shared/venturesFacebook'
 import { Card, LinkOut, Note, when } from './kit'
 import { useFetch } from './useVentures'
 import { sortPosts, type SortDir, type SortKey } from './sortPosts'
@@ -29,7 +30,7 @@ function PostRow({ r, fb, onChange }: { r: FbPostRow; fb: FacebookApi; onChange:
     <li className="space-y-2 py-3 text-[13px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <b>{r.listingTitle}</b> <span className="text-muted">to {r.brandName}{r.pageName ? ` (${r.pageName})` : ''}</span>
+          <b>{r.listingTitle}</b> <span className="text-muted">to {r.brandName}{r.pageName ? ` (${r.pageName})` : ''}{r.postKind === 'photo_link' ? '' : `, ${r.postKind === 'carousel' ? `swipe post, ${r.images.length} pictures` : r.postKind}`}</span>
         </div>
         <span className="rounded-full border border-line px-3 py-0.5 text-[12px]">{T.status[r.status]}</span>
       </div>
@@ -64,8 +65,86 @@ function PostRow({ r, fb, onChange }: { r: FbPostRow; fb: FacebookApi; onChange:
   )
 }
 
+/** A post about the shop (roundup, sale, countdown, tip). Any Pages can be ticked. */
+function NewShopPost({ fb, listings, onMade }: { fb: FacebookApi; listings?: () => Promise<Array<{ id: string; title: string; state: string }>>; onMade: () => void }) {
+  const { data: pages } = useFetch(() => fb.pages(), [])
+  const { data: all } = useFetch(() => (listings ? listings() : Promise.resolve([])), [])
+  const [kind, setKind] = useState<FbShopKind>('roundup')
+  const [brands, setBrands] = useState<number[]>([])
+  const [picked, setPicked] = useState<string[]>([])
+  const [caption, setCaption] = useState('')
+  const [link, setLink] = useState(true)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, run] = useBusy()
+  const live = (all ?? []).filter((l) => l.state === 'active')
+  const pickKind = (k: FbShopKind) => {
+    setKind(k)
+    setLink(k === 'roundup' || k === 'sale')
+  }
+  return (
+    <Card title={T.shopTitle}>
+      <p className="mb-3 text-[12px] text-muted">{T.shopHelp}</p>
+      <Select value={kind} onChange={(e) => pickKind(e.target.value as FbShopKind)}>
+        {(Object.keys(T.kinds) as FbShopKind[]).map((k) => (
+          <option key={k} value={k}>{T.kinds[k]}</option>
+        ))}
+      </Select>
+      <div className="mt-3 space-y-1">
+        {pages?.map((p) => (
+          <div key={p.brandId}>
+            <Check checked={brands.includes(p.brandId)} onChange={(v) => setBrands(v ? [...brands, p.brandId] : brands.filter((x) => x !== p.brandId))}>
+              {p.brandName}{p.pageName ? ` (${p.pageName})` : ''}
+            </Check>
+          </div>
+        ))}
+      </div>
+      {kind === 'roundup' && (
+        <div className="mt-3">
+          <h3 className="mb-1 text-[13px] font-semibold">{T.pickListings}</h3>
+          <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-line p-2">
+            {live.map((l) => (
+              <div key={l.id}>
+                <Check checked={picked.includes(l.id)} disabled={!picked.includes(l.id) && picked.length >= 5} onChange={(v) => setPicked(v ? [...picked, l.id] : picked.filter((x) => x !== l.id))}>
+                  {l.title}
+                </Check>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <label className="mt-3 block text-[13px]">
+        {T.words}
+        <Textarea rows={5} value={caption} placeholder={kind === 'roundup' ? T.wordsRoundupHint : ''} onChange={(e) => setCaption(e.target.value)} />
+      </label>
+      <div className="mt-2"><Check checked={link} onChange={setLink}>{T.includeLink}</Check></div>
+      {msg && <p className="mt-2 text-[13px]">{msg}</p>}
+      <div className="mt-3">
+        <Button
+          variant="primary"
+          disabled={busy || brands.length === 0}
+          onClick={() =>
+            run(async () => {
+              try {
+                const made = await fb.createShopPost({ kind, brandIds: brands, caption: caption.trim() || undefined, listingIds: kind === 'roundup' ? picked : undefined, includeLink: link })
+                setMsg(`Added ${made.length}. Approve it in the list below.`)
+                setCaption('')
+                setPicked([])
+                onMade()
+              } catch (e) {
+                setMsg(String((e as Error).message ?? e))
+              }
+            })
+          }
+        >
+          {T.shopButton}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
 /** The Facebook page of ELS Ventures: the switches, and every post waiting or done. */
-export function FacebookPage({ fb }: { fb: FacebookApi }) {
+export function FacebookPage({ fb, listings }: { fb: FacebookApi; listings?: () => Promise<Array<{ id: string; title: string; state: string }>> }) {
   const { data: s, reload: reloadS } = useFetch(() => fb.settings(), [])
   const { data: pages } = useFetch(() => fb.pages(), [])
   const { data: rows, reload: reloadRows } = useFetch(() => fb.list(), [])
@@ -124,6 +203,7 @@ export function FacebookPage({ fb }: { fb: FacebookApi }) {
           <Button disabled={busy} onClick={() => run(async () => { await fb.runNow(); reloadRows() })}>Check for posts that are due now</Button>
         </div>
       </Card>
+      <NewShopPost fb={fb} listings={listings} onMade={reloadRows} />
       <Card title={T.queueTitle}>
         {rows && rows.length === 0 && <p className="text-[13px] text-muted">{T.emptyQueue}</p>}
         {rows && rows.length > 1 && (
@@ -167,6 +247,7 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
   const { data: rows, reload } = useFetch(() => fb.forListing(listingId), [listingId])
   const [picked, setPicked] = useState<number[]>([])
   const [busy, run] = useBusy()
+  const [carousel, setCarousel] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const used = new Set((rows ?? []).filter((r) => ['needs_review', 'queued', 'posted'].includes(r.status)).map((r) => r.brandId))
   return (
@@ -186,6 +267,7 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
           </div>
         ))}
       </div>
+      <div className="mt-2"><Check checked={carousel} onChange={setCarousel}>{T.carouselLabel}</Check></div>
       {msg && <p className="mt-2 text-[13px]">{msg}</p>}
       <div className="mt-3">
         <Button
@@ -194,7 +276,7 @@ export function ShareOnFacebook({ fb, listingId }: { fb: FacebookApi; listingId:
           onClick={() =>
             run(async () => {
               try {
-                const made = await fb.share(listingId, picked)
+                const made = await fb.share(listingId, picked, carousel)
                 setMsg(made.length ? `Added ${made.length}. Open the Facebook tab to approve.` : 'Nothing was added. It may already be on that Page.')
                 setPicked([])
                 reload()

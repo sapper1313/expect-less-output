@@ -1,13 +1,13 @@
 import { AgentError } from '../../agent/core'
 import { toEastern } from '@shared/time'
 import type { ListingDetail } from '@shared/ventures'
-import type { FbIntent, FbPageChoice, FbPostRow, FbSettings } from '@shared/venturesFacebook'
-import { buildCaption, checkEligible, scanProfanity, shareUrl, type ListingFacts } from './rules'
+import type { FbIntent, FbPageChoice, FbPostKind, FbPostRow, FbSettings, FbShopPostInput } from '@shared/venturesFacebook'
+import { AI_LINE, buildCaption, checkEligible, scanProfanity, shareUrl, type ListingFacts } from './rules'
 import type { FacebookStore, FbRow } from './store'
 
 export interface FbPublisher {
   /** Posts one photo with its caption to the Page of this brand. `image` is a web address or a local file path. */
-  publishPhoto(a: { brandId: number; image: string | null; caption: string }): Promise<{ postId: string; url: string }>
+  publishPhoto(a: { brandId: number; image: string | null; /** Several pictures make a carousel. */ images?: string[]; caption: string }): Promise<{ postId: string; url: string }>
 }
 
 export interface FbPosterDeps {
@@ -83,7 +83,7 @@ export class FacebookPoster {
    * Makes one row per Page for a listing. `manual` means a person ticked the Pages, which counts as their word that the listing
    * is family safe. Everything else about the safety gates still applies.
    */
-  async enqueue(listingId: string, o: { brandIds?: number[]; manual?: boolean; actor?: string } = {}): Promise<FbPostRow[]> {
+  async enqueue(listingId: string, o: { brandIds?: number[]; manual?: boolean; carousel?: boolean; actor?: string } = {}): Promise<FbPostRow[]> {
     const actor = o.actor ?? 'josh'
     const s = this.settings()
     const intent = this.d.store.getIntent(listingId)
@@ -108,7 +108,9 @@ export class FacebookPoster {
       const link = shareUrl(s.shopSubdomain, listingId)
       const caption = buildCaption(facts, link, { caption: intent?.caption, hashtags: intent?.hashtags })
       const verdict = checkEligible(facts, caption, { trustFamilySafe: !!o.manual })
-      const image = intent?.images?.[0] ?? listing.images[0] ?? null
+      const wanted = intent?.images?.length ? intent.images : listing.images
+      const images = intent?.images && intent.images.length > 1 ? wanted.slice(0, 4) : o.carousel && wanted.length > 1 ? wanted.slice(0, 4) : wanted.slice(0, 1)
+      const image = images[0] ?? null
       const status = !verdict.ok ? 'blocked' : s.reviewFirst || verdict.warnings.length ? 'needs_review' : 'queued'
       const id = this.d.store.insert(
         {
@@ -116,7 +118,10 @@ export class FacebookPoster {
           brand_id: brandId,
           page_id: null,
           status,
-          post_kind: 'photo_link',
+          post_kind: images.length > 1 ? 'carousel' : 'photo_link',
+          images_json: JSON.stringify(images),
+          title: null,
+          refs_json: '[]',
           block_reason: verdict.ok ? null : verdict.reason,
           warnings_json: JSON.stringify(verdict.ok ? verdict.warnings : []),
           share_url: link,
@@ -138,18 +143,88 @@ export class FacebookPoster {
     return out.map((i) => this.row(this.d.store.get(i)!))
   }
 
+  /** Held or mature listings, or bad words, in a post that mentions several listings. */
+  private shopCheck(caption: string, listingIds: string[]): string | null {
+    const hit = scanProfanity(caption, ...listingIds.map((id) => this.d.listing(id)?.title))
+    if (hit) return `Contains a word that is not allowed on Facebook posts ("${hit}").`
+    for (const id of listingIds) {
+      const intent = this.d.store.getIntent(id)
+      const l = this.d.listing(id)
+      if (intent?.mature === true) return `"${l?.title ?? id}" is marked mature, so it cannot be in a shop post.`
+      const v = l ? checkEligible({ id, title: l.title, description: l.description, tags: l.tags, priceCents: l.priceCents, product: intent?.product, mature: false }, undefined) : null
+      if (v && !v.ok) return `"${l?.title ?? id}": ${v.reason}`
+    }
+    return null
+  }
+
+  /**
+   * A post about the shop, not one listing: a weekly roundup, a sale, a seasonal countdown or a tip. It goes through the same review,
+   * safety words, switch, hours and daily limit as a listing post.
+   */
+  async enqueueShop(input: FbShopPostInput, actor = 'josh'): Promise<FbPostRow[]> {
+    const s = this.settings()
+    const ids = [...new Set(input.listingIds ?? [])]
+    if (!input.brandIds.length) throw new AgentError(400, 'validation', 'Choose at least one Facebook Page.')
+    if (input.kind === 'roundup' && (ids.length < 2 || ids.length > 5)) throw new AgentError(400, 'validation', 'A roundup needs 2 to 5 listings.')
+    for (const id of ids) if (!this.d.listing(id)) throw new AgentError(404, 'not_found', `ELO has not seen listing ${id} yet.`)
+    const link = `https://${s.shopSubdomain.trim().toLowerCase()}.etsy.com`
+    const includeLink = input.includeLink ?? (input.kind === 'roundup' || input.kind === 'sale')
+    let words = input.caption?.trim() ?? ''
+    if (!words && input.kind === 'roundup')
+      words = ['New and popular this week:', ...ids.map((id) => `• ${this.d.listing(id)!.title}`)].join('\n')
+    if (!words) throw new AgentError(400, 'validation', 'Write the words for this post.')
+    const parts = [words]
+    if (includeLink && !words.includes(link)) parts.push(link)
+    if ((input.kind === 'roundup' || input.kind === 'sale') && !words.includes(AI_LINE)) parts.push(AI_LINE)
+    const caption = parts.join('\n\n')
+    const images = input.image ? [input.image] : ids.map((id) => this.d.listing(id)!.images[0]).filter(Boolean).slice(0, 4)
+    const reason = this.shopCheck(caption, ids)
+    const pages = this.d.pages()
+    const out: number[] = []
+    const stamp = this.iso()
+    for (const brandId of [...new Set(input.brandIds)]) {
+      const page = pages.find((p) => p.brandId === brandId)
+      if (!page) continue
+      const status = reason ? 'blocked' : 'needs_review'
+      const id = this.d.store.insert(
+        {
+          listing_id: `shop-${input.kind}-${this.now()}-${brandId}`,
+          brand_id: brandId,
+          page_id: null,
+          status,
+          post_kind: input.kind,
+          images_json: JSON.stringify(images),
+          title: input.title?.trim() || { roundup: 'Weekly roundup', sale: 'Sale announcement', countdown: 'Seasonal countdown', tip: 'Tip' }[input.kind],
+          refs_json: JSON.stringify(ids),
+          block_reason: reason,
+          warnings_json: '[]',
+          share_url: includeLink ? link : '',
+          caption,
+          image: images[0] ?? null,
+          priority: input.kind === 'sale' ? 80 : input.kind === 'roundup' ? 60 : 40,
+          dry_run: s.dryRun || page.mode !== 'live' ? 1 : 0,
+        },
+        stamp,
+      )
+      out.push(id)
+      this.d.audit.write({ actor, action: reason ? 'ventures.facebook.block' : 'ventures.facebook.enqueue', target: `facebook ${input.kind} post`, after: { brandId, status, reason: reason ?? undefined } })
+    }
+    return out.map((i) => this.row(this.d.store.get(i)!))
+  }
+
   private row(r: FbRow): FbPostRow {
     const l = this.d.listing(r.listing_id)
     const page = this.d.pages().find((p) => p.brandId === r.brand_id)
     return {
       id: r.id,
       listingId: r.listing_id,
-      listingTitle: l?.title ?? `Listing ${r.listing_id}`,
+      listingTitle: r.title ?? l?.title ?? `Listing ${r.listing_id}`,
       brandId: r.brand_id,
       brandName: page?.brandName ?? `Brand ${r.brand_id}`,
       pageName: page?.pageName ?? null,
       status: r.status,
-      postKind: r.post_kind,
+      postKind: r.post_kind as FbPostKind,
+      images: JSON.parse(r.images_json) as string[],
       blockReason: r.block_reason,
       warnings: JSON.parse(r.warnings_json),
       shareUrl: r.share_url,
@@ -231,9 +306,17 @@ export class FacebookPoster {
   private async publish(r: FbRow): Promise<boolean> {
     const target = `etsy listing ${r.listing_id}`
     const stamp = this.iso()
+    const isShop = r.listing_id.startsWith('shop-')
     const intent = this.d.store.getIntent(r.listing_id)
     const facts = this.facts(r.listing_id, intent)
-    const verdict = facts ? checkEligible(facts, r.caption, { trustFamilySafe: true }) : { ok: false as const, reason: 'The listing is gone.' }
+    const shopReason = isShop ? this.shopCheck(r.caption, JSON.parse(r.refs_json) as string[]) : null
+    const verdict = isShop
+      ? shopReason
+        ? { ok: false as const, reason: shopReason }
+        : { ok: true as const, warnings: [] as string[] }
+      : facts
+        ? checkEligible(facts, r.caption, { trustFamilySafe: true })
+        : { ok: false as const, reason: 'The listing is gone.' }
     if (!verdict.ok) {
       this.d.store.update(r.id, { status: 'blocked', block_reason: verdict.reason }, stamp)
       this.d.audit.write({ actor: 'system', action: 'ventures.facebook.block', target, after: { brandId: r.brand_id, reason: verdict.reason } })
@@ -247,7 +330,7 @@ export class FacebookPoster {
       return true
     }
     try {
-      const res = await this.d.publisher.publishPhoto({ brandId: r.brand_id, image: r.image, caption: r.caption })
+      const res = await this.d.publisher.publishPhoto({ brandId: r.brand_id, image: r.image, images: JSON.parse(r.images_json) as string[], caption: r.caption })
       this.d.store.update(r.id, { status: 'posted', posted_at: stamp, fb_post_id: res.postId, fb_post_url: res.url, last_error: null }, stamp)
       this.d.audit.write({ actor: 'system', action: 'ventures.facebook.post', target, after: { brandId: r.brand_id, postId: res.postId } })
       return true

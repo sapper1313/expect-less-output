@@ -48,6 +48,25 @@ export interface FbIntent {
   priority?: number
 }
 
+export type FbPostKind = 'photo_link' | 'carousel' | 'roundup' | 'sale' | 'countdown' | 'tip'
+/** Posts that are about the shop, not about one listing. */
+export type FbShopKind = 'roundup' | 'sale' | 'countdown' | 'tip'
+
+export interface FbShopPostInput {
+  kind: FbShopKind
+  brandIds: number[]
+  /** Required for sale, countdown and tip. A roundup builds its own words when this is empty. */
+  caption?: string
+  /** A roundup needs 2 to 5 of these. Other kinds may name some to borrow a picture from. */
+  listingIds?: string[]
+  /** Defaults to on for roundup and sale, off for countdown and tip. */
+  includeLink?: boolean
+  /** A web address or an allowed file path. Optional. */
+  image?: string
+  /** A short name shown in the list. */
+  title?: string
+}
+
 export interface FbPostRow {
   id: number
   listingId: string
@@ -56,7 +75,9 @@ export interface FbPostRow {
   brandName: string
   pageName: string | null
   status: FbPostStatus
-  postKind: string
+  postKind: FbPostKind
+  /** Every picture of the post (a carousel has several). */
+  images: string[]
   blockReason: string | null
   warnings: string[]
   shareUrl: string

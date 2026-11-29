@@ -45,7 +45,8 @@ Code in `src/main/ventures/facebook/` (`rules.ts` safety gates, link and caption
 - Defaults: switch off, practice mode on, approve first on, 1 post per Page per day, 4 hours apart, 14 day repeat block, 11:00 to 17:00 Eastern. Retries 5, 15, 60 minutes, then failed and an alert. A dead Meta login stops at once.
 - Link: `https://<shop name>.etsy.com/listing/<id>` (Share & Save). Never the www address. No UTM.
 - Audit actions: `ventures.facebook.enqueue`, `.approve`, `.skip`, `.post`, `.block`, `.fail`, `.setting`.
-- Phase 2 (not built): carousels, weekly roundups, sale posts, Reels from listing pictures, link budget mode (no link limit seen on the Page composer).
+- Phase 2a (0.23.0): carousels (up to 4 pictures; Graph: each picture uploaded unpublished with `temporary=true`, then one `/feed` post with `attached_media`) and shop posts (`post_kind` roundup, sale, countdown, tip; `listing_id` is `shop-<kind>-<time>-<brand>`, `refs_json` holds the listings a roundup names). Shop posts use the same review, gates (words, mature, held products, re-checked at posting time), switch, hours and daily limit. Migration 054 adds `images_json`, `title`, `refs_json`. Only the Mac UI creates shop posts so far, there is no agent route yet.
+- Not built yet: Reels from listing pictures (touches the video path), Instagram, auto-suggest of family safe listings, a seasonal calendar that writes countdowns by itself, link budget mode (no link limit seen on the Page composer).
 
 ## Etsy facts the code relies on (checked against Etsy's published OpenAPI)
 

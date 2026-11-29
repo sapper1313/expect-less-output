@@ -15,6 +15,9 @@ export interface FbRow {
   caption: string
   image: string | null
   priority: number
+  images_json: string
+  title: string | null
+  refs_json: string
   dry_run: number
   attempts: number
   next_try_at: string | null
@@ -67,8 +70,8 @@ export class FacebookStore {
     return Number(
       this.db
         .prepare(
-          `INSERT INTO venture_facebook_posts (storefront, listing_id, brand_id, page_id, status, post_kind, block_reason, warnings_json, share_url, caption, image, priority, dry_run, created_at, updated_at)
-           VALUES (@sf, @listing_id, @brand_id, @page_id, @status, @post_kind, @block_reason, @warnings_json, @share_url, @caption, @image, @priority, @dry_run, @now, @now)`,
+          `INSERT INTO venture_facebook_posts (storefront, listing_id, brand_id, page_id, status, post_kind, block_reason, warnings_json, share_url, caption, image, priority, dry_run, images_json, title, refs_json, created_at, updated_at)
+           VALUES (@sf, @listing_id, @brand_id, @page_id, @status, @post_kind, @block_reason, @warnings_json, @share_url, @caption, @image, @priority, @dry_run, @images_json, @title, @refs_json, @now, @now)`,
         )
         .run({ ...r, sf: this.sf, now }).lastInsertRowid,
     )

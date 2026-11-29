@@ -406,7 +406,9 @@ export interface Api {
     list(): Promise<import('./venturesFacebook').FbPostRow[]>
     forListing(listingId: string): Promise<import('./venturesFacebook').FbPostRow[]>
     /** Ticking Pages for a listing. Your word that it is family safe; the word list and held products still apply. */
-    share(listingId: string, brandIds: number[]): Promise<import('./venturesFacebook').FbPostRow[]>
+    share(listingId: string, brandIds: number[], carousel?: boolean): Promise<import('./venturesFacebook').FbPostRow[]>
+    /** A roundup, sale, countdown or tip that is about the shop, not one listing. Goes to the review list. */
+    createShopPost(input: import('./venturesFacebook').FbShopPostInput): Promise<import('./venturesFacebook').FbPostRow[]>
     approve(id: number, caption?: string): Promise<import('./venturesFacebook').FbPostRow>
     skip(id: number): Promise<import('./venturesFacebook').FbPostRow>
     retry(id: number): Promise<import('./venturesFacebook').FbPostRow>

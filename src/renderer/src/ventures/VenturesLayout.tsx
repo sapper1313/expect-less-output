@@ -102,7 +102,7 @@ export function VenturesLayout({
       {storefront && !listingId && page === 'listings' && <Listings data={data} storefront={storefront} onOpen={open} />}
       {storefront && !listingId && page === 'itemsSold' && <ItemsSold data={data} storefront={storefront} onOpenListing={open} />}
       {storefront && !listingId && page === 'reviews' && <Reviews data={data} storefront={storefront} onOpenListing={open} />}
-      {storefront === 'etsy' && facebook && !listingId && page === 'facebook' && <FacebookPage fb={facebook} />}
+      {storefront === 'etsy' && facebook && !listingId && page === 'facebook' && <FacebookPage fb={facebook} listings={() => data.listings('etsy', {})} />}
       {storefront && !listingId && page === 'notifications' && <Notifications data={data} storefront={storefront} onChange={changed} />}
     </div>
   )

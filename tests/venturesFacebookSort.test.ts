@@ -3,7 +3,7 @@ import { sortPosts } from '../src/renderer/src/ventures/sortPosts'
 import type { FbPostRow } from '../src/shared/venturesFacebook'
 
 const row = (o: Partial<FbPostRow>): FbPostRow => ({
-  id: 1, listingId: '1', listingTitle: 'B', brandId: 1, brandName: 'Page B', pageName: null, status: 'queued', postKind: 'photo_link',
+  id: 1, listingId: '1', listingTitle: 'B', brandId: 1, brandName: 'Page B', pageName: null, status: 'queued', postKind: 'photo_link', images: [],
   blockReason: null, warnings: [], shareUrl: '', caption: '', image: null, priority: 50, dryRun: false, attempts: 0, lastError: null,
   fbPostUrl: null, postedAt: null, createdAt: '2026-11-28T10:00:00.000Z', ...o,
 })
