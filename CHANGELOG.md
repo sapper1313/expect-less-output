@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1 Facebook tab easier to find, practice or real decided at posting time
+
+- ELS Ventures: the Etsy connection, mailbox, drafts and phone link cards now sit in a folded **Settings** section, so the tabs (including Facebook) are at the top. It opens by itself while Etsy is not connected.
+- A post queued during practice mode now goes out for real if you later turn practice mode off (before, it stayed a practice run).
+- Facebook tab: you can set the earliest and latest hour (Eastern) posts may go out.
+
 ## 0.22.0 Share Etsy listings on Facebook Pages, Etsy website link
 
 - ELS Ventures has a new **Facebook** tab. Tick any Page (any channel with a Facebook Page connected) on a listing, or let beth ask for it on a draft, and ELO makes a photo post with your Share & Save link. Everything is kept apart from videos, the Queue and the Calendar.

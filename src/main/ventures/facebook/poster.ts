@@ -239,7 +239,9 @@ export class FacebookPoster {
       this.d.audit.write({ actor: 'system', action: 'ventures.facebook.block', target, after: { brandId: r.brand_id, reason: verdict.reason } })
       return false
     }
-    if (r.dry_run) {
+    // Practice or real is decided now, from the current switch and the Page, not from when the post was queued.
+    const page = this.d.pages().find((p) => p.brandId === r.brand_id)
+    if (this.settings().dryRun || !page || page.mode !== 'live') {
       this.d.store.update(r.id, { status: 'dry_run', posted_at: stamp }, stamp)
       this.d.audit.write({ actor: 'system', action: 'ventures.facebook.post', target, after: { brandId: r.brand_id, dryRun: true } })
       return true

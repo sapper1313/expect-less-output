@@ -108,6 +108,23 @@ describe('FacebookPoster review and publish', () => {
     expect(h.published).toHaveLength(0)
     expect(h.poster.list()[0].status).toBe('dry_run')
   })
+  it('decides practice or real at the moment of posting, not when the post was queued', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: true })
+    await queued(h)
+    h.poster.setSettings({ dryRun: false })
+    await h.poster.tick()
+    expect(h.published).toHaveLength(1)
+    expect(h.poster.list()[0].status).toBe('posted')
+  })
+  it('still practices on a Page that is not live, even with practice mode off', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: false })
+    await queued(h, 3)
+    await h.poster.tick()
+    expect(h.published).toHaveLength(0)
+    expect(h.poster.list()[0].status).toBe('dry_run')
+  })
   it('posts for real when live, saves the post address, and keeps to one a day per Page', async () => {
     const h = harness()
     h.poster.setSettings({ enabled: true, dryRun: false })

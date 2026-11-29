@@ -110,6 +110,14 @@ export function FacebookPage({ fb }: { fb: FacebookApi }) {
             <Input defaultValue={s.shopSubdomain} onBlur={(e) => /^[a-z0-9-]{2,40}$/i.test(e.target.value.trim()) && save({ shopSubdomain: e.target.value.trim().toLowerCase() })} />
           </label>
         </div>
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          <label className="text-[13px]">{T.windowStart}
+            <Input type="number" defaultValue={s.windowStartHour} onBlur={(e) => save({ windowStartHour: num(e.target.value, 0, 23, s.windowStartHour) })} />
+          </label>
+          <label className="text-[13px]">{T.windowEnd}
+            <Input type="number" defaultValue={s.windowEndHour} onBlur={(e) => save({ windowEndHour: num(e.target.value, 1, 24, s.windowEndHour) })} />
+          </label>
+        </div>
         <div className="mt-3">
           <Button disabled={busy} onClick={() => run(async () => { await fb.runNow(); reloadRows() })}>Check for posts that are due now</Button>
         </div>

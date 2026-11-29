@@ -843,7 +843,7 @@ In the **Drafts from beth** box you can save a default category number and shipp
 
 This is inside ELS Ventures. It does not touch your videos or the Queue.
 
-1. Open ELS Ventures, then the **Facebook** tab.
+1. Open ELS Ventures, then the **Facebook** tab (the row of tabs is at the top; the Etsy connection, mailbox and phone cards are folded under **Settings**).
 2. Under **Pages used when a listing does not name any**, tick the Pages you want by default. Any channel that has a Facebook Page connected shows up. If none show, connect one in Setup Channels first.
 3. Leave **Practice mode** ticked for now. Tick **Allow posting to Facebook** when you are ready. Nothing goes out while the master switch is off.
 4. To share one listing: open ELS Ventures, then Listings, click the listing, and in **Share on Facebook Pages** tick the Pages and click **Add to the review list**.

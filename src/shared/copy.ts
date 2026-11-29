@@ -21,6 +21,8 @@ export const COPY = {
       noPages: 'No brand has a Facebook Page connected yet. Connect one in Setup Channels, then it shows up here.',
       perDay: 'Most posts per Page per day',
       hoursBetween: 'Hours between posts on one Page',
+      windowStart: 'Earliest hour to post (Eastern, 0 to 23)',
+      windowEnd: 'Latest hour to post (Eastern, 1 to 24)',
       shopName: 'Etsy shop address name (the part before .etsy.com)',
       queueTitle: 'Posts',
       emptyQueue: 'Nothing shared yet. Tick Pages on a listing to start.',

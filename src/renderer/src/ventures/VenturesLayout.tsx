@@ -37,9 +37,13 @@ export function VenturesLayout({
   const [picked, setPicked] = useState(initialStorefront ?? '')
   const [page, setPage] = useState<PageId>('dashboard')
   const [listingId, setListingId] = useState<string | null>(null)
+  const [settingsPicked, setSettingsPicked] = useState<boolean | null>(null)
   const storefront = picked || stores?.[0]?.id || ''
   const store = stores?.find((s) => s.id === storefront)
   const { data: status } = useFetch(() => (storefront ? data.status(storefront) : Promise.resolve(null)), [storefront, tick])
+  // Settings stay folded so the tabs sit at the top. They open by themselves while Etsy is not connected yet.
+  const showSettings = settingsPicked ?? (!!status && status.mode !== 'connected')
+  const setShowSettings = (v: boolean) => setSettingsPicked(v)
   const open = (id: string) => setListingId(id)
   const changed = () => {
     setTick((t) => t + 1)
@@ -67,7 +71,14 @@ export function VenturesLayout({
       )}
       {status?.mode === 'mock' && <Note>{COPY.ventures.mockBanner}</Note>}
       {status?.mode === 'needs_reauth' && <Note>Etsy needs you to sign in again.</Note>}
-      {extra?.(storefront)}
+      {extra && (
+        <div className="space-y-4">
+          <Chip active={showSettings} onClick={() => setShowSettings(!showSettings)}>
+            {showSettings ? 'Hide settings' : 'Settings (Etsy connection, mailbox, drafts, phone link)'}
+          </Chip>
+          {showSettings && extra(storefront)}
+        </div>
+      )}
       <nav className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Pages">
         {PAGES.filter((p) => p !== 'facebook' || (facebook && storefront === 'etsy')).map((p) => (
           <Chip
