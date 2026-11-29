@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.0 Facebook phase 2c: Instagram Reels, link budget, post report for beth
+
+- Instagram Reels from listing pictures.
+- Optional link budget mode (off), for a Page where Facebook limits link posts.
+- Beth route `list_facebook_posts` gives counts by status and the posts, for the weekly performance note.
+
 ## 0.24.0 Facebook phase 2b: Instagram, Reels from pictures, automatic posts, beth shop posts
 
 - Instagram posts (photo or swipe) beside the Facebook ones, for any channel with Instagram connected.

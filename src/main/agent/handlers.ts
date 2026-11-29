@@ -484,6 +484,22 @@ export const HANDLERS: Record<string, (c: Ctx) => unknown | Promise<unknown>> = 
     return d.activate(caller, params.id)
   },
 
+  listFacebookPosts: async ({ s, query, caller }) => {
+    const f = s.ventureFacebook?.()
+    if (!f) throw new AgentError(404, 'not_found', 'ELS Ventures is not available.')
+    if (caller.kind !== 'owner' && !isOperator(caller.bot)) throw new AgentError(403, 'forbidden', "Only the orchestrator token (beth) or the owner's token may read Facebook posts.")
+    const q = query as { since?: string; status?: string; limit: number }
+    const sinceMs = q.since ? Date.parse(q.since) : 0
+    const all = f.list().filter((r) => Date.parse(r.createdAt) >= sinceMs)
+    const counts: Record<string, number> = {}
+    for (const r of all) counts[r.status] = (counts[r.status] ?? 0) + 1
+    const posts = all
+      .filter((r) => !q.status || r.status === q.status)
+      .slice(0, q.limit)
+      .map((r) => ({ id: r.id, listingId: r.listingId, listingTitle: r.listingTitle, brandId: r.brandId, brandName: r.brandName, platform: r.platform, status: r.status, postKind: r.postKind, blockReason: r.blockReason, lastError: r.lastError, fbPostUrl: r.fbPostUrl, postedAt: r.postedAt, createdAt: r.createdAt }))
+    return { counts, posts }
+  },
+
   createFacebookShopPost: async ({ s, body, caller }) => {
     const f = s.ventureFacebook?.()
     if (!f) throw new AgentError(404, 'not_found', 'ELS Ventures is not available.')

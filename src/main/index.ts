@@ -1241,6 +1241,16 @@ async function boot(): Promise<void> {
       }),
       ...instagramPublisher({
         graph,
+        reel: {
+          rupload: mUrls.rupload,
+          graphVersion: GRAPH_VERSION,
+          makeVideo: (images) =>
+            makeSlideshow({
+              ffmpeg: (ffmpegStatic as unknown as string).replace('app.asar' + '/', 'app.asar.unpacked/'),
+              images,
+              readImage: readDraftImage,
+            }),
+        },
         account: (brandId) => {
           const acct = brands.listAccounts(brandId).find((a) => a.platform === 'instagram' && a.externalId)
           if (!acct?.externalId) throw new AdapterError('That brand has no Instagram account connected.', 'permanent')

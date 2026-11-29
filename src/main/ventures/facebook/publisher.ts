@@ -56,14 +56,16 @@ async function readOrFail(d: PublisherDeps, path: string) {
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export interface InstagramDeps {
-  graph: Pick<GraphClient, 'post' | 'get'>
+  graph: Pick<GraphClient, 'post' | 'get'> & Partial<Pick<GraphClient, 'uploadFile'>>
+  /** Turns on Reels made from pictures. */
+  reel?: { rupload: string; graphVersion: string; makeVideo: ReelDeps['makeVideo'] }
   /** The Instagram account id and the token of the Page it is linked to, for any brand that has one. */
   account: (brandId: number) => { igId: string; token: string }
   sleep?: (ms: number) => Promise<void>
 }
 
 /** Instagram photo and carousel posts. Instagram only takes pictures that already have a web address. */
-export function instagramPublisher(d: InstagramDeps): Required<Pick<FbPublisher, 'publishInstagram'>> {
+export function instagramPublisher(d: InstagramDeps): Required<Pick<FbPublisher, 'publishInstagram'>> & Pick<FbPublisher, 'publishInstagramReel'> {
   const sleep = d.sleep ?? wait
   async function ready(id: string, token: string) {
     for (let i = 0; i < 10; i++) {
@@ -74,7 +76,38 @@ export function instagramPublisher(d: InstagramDeps): Required<Pick<FbPublisher,
     }
     throw new AdapterError('Instagram is still processing the post. It will be tried again.', 'transient')
   }
+  async function permalink(id: string, token: string): Promise<string> {
+    try {
+      const m = await d.graph.get<{ permalink?: string }>(`/${id}`, { fields: 'permalink' }, token)
+      if (m.permalink) return m.permalink
+    } catch {
+      // The post is live. Only the address is missing.
+    }
+    return 'https://www.instagram.com/'
+  }
   return {
+    ...(d.reel && d.graph.uploadFile
+      ? {
+          async publishInstagramReel({ brandId, images, caption }: { brandId: number; images: string[]; caption: string }) {
+            const { igId, token } = d.account(brandId)
+            const video = await d.reel!.makeVideo(images)
+            try {
+              const created = await d.graph.post<{ id: string; uri?: string }>(`/${igId}/media`, { media_type: 'REELS', upload_type: 'resumable', caption }, token)
+              await d.graph.uploadFile!({
+                url: created.uri || `${d.reel!.rupload}/ig-api-upload/${d.reel!.graphVersion}/${created.id}`,
+                token,
+                filePath: video.path,
+                fileSize: statSync(video.path).size,
+              })
+              await ready(created.id, token)
+              const pub = await d.graph.post<{ id: string }>(`/${igId}/media_publish`, { creation_id: created.id }, token)
+              return { postId: pub.id, url: await permalink(pub.id, token) }
+            } finally {
+              video.cleanup()
+            }
+          },
+        }
+      : {}),
     async publishInstagram({ brandId, images, caption }) {
       const pics = images.filter((i) => /^https:\/\//i.test(i)).slice(0, 10)
       if (!pics.length) throw new AdapterError('Instagram needs a picture that is already on the web (the Etsy picture). Try again after the next Etsy sync.', 'permanent')
@@ -91,14 +124,7 @@ export function instagramPublisher(d: InstagramDeps): Required<Pick<FbPublisher,
       }
       await ready(container, token)
       const pub = await d.graph.post<{ id: string }>(`/${igId}/media_publish`, { creation_id: container }, token)
-      let url = 'https://www.instagram.com/'
-      try {
-        const m = await d.graph.get<{ permalink?: string }>(`/${pub.id}`, { fields: 'permalink' }, token)
-        if (m.permalink) url = m.permalink
-      } catch {
-        // The post is live. Only the address is missing.
-      }
-      return { postId: pub.id, url }
+      return { postId: pub.id, url: await permalink(pub.id, token) }
     },
   }
 }

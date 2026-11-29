@@ -28,6 +28,7 @@ function harness(opts: { publisher?: FbPublisher; l?: Partial<ListingDetail> } =
     publishPhoto: async (a) => (published.push({ ...a, via: 'photo' }), { postId: 'p1', url: 'https://www.facebook.com/p1' }),
     publishReel: async (a) => (published.push({ ...a, via: 'reel' }), { postId: 'r1', url: 'https://www.facebook.com/reel/r1' }),
     publishInstagram: async (a) => (published.push({ ...a, via: 'instagram' }), { postId: 'i1', url: 'https://www.instagram.com/p/i1/' }),
+    publishInstagramReel: async (a) => (published.push({ ...a, via: 'instagram-reel' }), { postId: 'ir1', url: 'https://www.instagram.com/reel/ir1/' }),
   }
   const poster = new FacebookPoster({
     store,
@@ -370,5 +371,53 @@ describe('seasonal countdowns', () => {
       await h.poster.tick()
       expect(h.poster.list()).toHaveLength(0)
     }
+  })
+})
+
+describe('Instagram Reels', () => {
+  it('makes an Instagram reel row beside the Facebook one, from any pictures', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg', 'https://i.etsystatic.com/b.jpg'] } })
+    const rows = await h.poster.enqueue('100', { brandIds: [1], manual: true, reel: true, instagram: true })
+    expect(rows.map((r) => `${r.platform}:${r.postKind}`)).toEqual(['facebook:reel', 'instagram:reel'])
+  })
+  it('publishes the Instagram reel through its own path', async () => {
+    const h = harness({ l: { images: ['https://i.etsystatic.com/a.jpg', 'https://i.etsystatic.com/b.jpg'] } })
+    h.poster.setSettings({ enabled: true, dryRun: false, reviewFirst: false })
+    await h.poster.enqueue('100', { brandIds: [1], manual: true, reel: true, instagram: true })
+    await h.poster.tick()
+    expect(h.published.map((p) => p.via).sort()).toEqual(['instagram-reel', 'reel'])
+  })
+})
+
+describe('link budget', () => {
+  const link = async (h: ReturnType<typeof harness>, id: string) => {
+    h.store.saveIntent(id, { postToFacebook: true, mature: false })
+    const [r] = await h.poster.enqueue(id, { brandIds: [1] })
+    return r.status === 'needs_review' ? h.poster.approve(r.id) : r
+  }
+  it('lets only the monthly number of posts with a link go out, but still posts those without', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: false, reviewFirst: false, maxPostsPerDay: 3, minHoursBetween: 0, linkBudgetMode: 'on', monthlyLinkBudget: 1 })
+    await link(h, '100')
+    await link(h, '200')
+    await h.poster.tick()
+    expect(h.published).toHaveLength(1)
+    const [tip] = await h.poster.enqueueShop({ kind: 'tip', brandIds: [1], caption: 'A tip, no link.' })
+    h.poster.approve(tip.id)
+    await h.poster.tick()
+    expect(h.published.map((p) => p.caption.includes('etsy.com'))).toEqual([true, false])
+    // next month the budget is fresh again
+    h.setNow(Date.UTC(2026, 6, 10, 16, 0, 0))
+    await h.poster.tick()
+    expect(h.published).toHaveLength(3)
+  })
+  it('does not limit anything when it is off', async () => {
+    const h = harness()
+    h.poster.setSettings({ enabled: true, dryRun: false, reviewFirst: false, maxPostsPerDay: 3, minHoursBetween: 0, monthlyLinkBudget: 1 })
+    await link(h, '100')
+    await link(h, '200')
+    await h.poster.tick()
+    await h.poster.tick()
+    expect(h.published).toHaveLength(2)
   })
 })

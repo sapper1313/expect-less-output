@@ -6,6 +6,8 @@ import {
   DraftParams,
   UpdateDraftBody,
   ActivateOut,
+  FacebookPostsOut,
+  FacebookPostsQuery,
   FacebookShopPostBody,
   FacebookShopPostOut,
   ActivityOut,
@@ -584,6 +586,19 @@ export const ROUTES: RouteDef[] = [
     response: ActivateOut,
     success: 200,
     tool: 'activate_etsy_listing',
+    bot: true,
+  },
+  {
+    id: 'listFacebookPosts',
+    method: 'GET',
+    path: '/v1/ventures/etsy/facebook/posts',
+    summary: 'What happened to the Facebook and Instagram posts for Etsy listings: counts by status and the posts.',
+    description:
+      'Only the beth bot token and the owner token may call this. since (an Eastern or UTC time) keeps posts created on or after it, and status keeps one status (needs_review, queued, posted, dry_run, blocked, skipped, failed). counts is by status over everything since the time given. Each post has the listing, the channel, the platform, the kind, why it was blocked or failed, and the Facebook or Instagram address once posted. Used for the weekly performance note.',
+    query: FacebookPostsQuery,
+    response: FacebookPostsOut,
+    success: 200,
+    tool: 'list_facebook_posts',
     bot: true,
   },
   {

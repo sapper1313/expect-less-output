@@ -126,3 +126,30 @@ describe('facebookReelPublisher', () => {
     expect(cleaned).toBe(1)
   })
 })
+
+describe('Instagram Reels from pictures', () => {
+  it('makes the video, uploads it to an Instagram container, waits, publishes, and removes the video', async () => {
+    const { graph, calls } = fake()
+    let cleaned = 0
+    const pub = instagramPublisher({
+      graph,
+      account: () => ({ igId: 'ig9', token: 'tokI' }),
+      sleep: async () => {},
+      reel: { rupload: 'https://rupload.test', graphVersion: 'v25.0', makeVideo: async () => ({ path: __filename, cleanup: () => void cleaned++ }) },
+    })
+    const r = await (pub as any).publishInstagramReel({ brandId: 1, images: ['https://x/a.jpg', '/Users/x/b.jpg'], caption: 'words' })
+    expect(calls[0]).toMatchObject({ path: '/ig9/media', token: 'tokI', params: { media_type: 'REELS', upload_type: 'resumable', caption: 'words' } })
+    expect(calls.some((c) => c.kind === 'upload' && c.path.includes('/ig-api-upload/v25.0/c1'))).toBe(true)
+    expect(calls.some((c) => c.path === '/ig9/media_publish' && c.params.creation_id === 'c1')).toBe(true)
+    expect(cleaned).toBe(1)
+    expect(r.url).toBe('https://www.instagram.com/p/abc/')
+  })
+  it('removes the video even when the upload fails', async () => {
+    const { graph } = fake()
+    graph.uploadFile = (async () => { throw new Error('boom') }) as any
+    let cleaned = 0
+    const pub = instagramPublisher({ graph, account: () => ({ igId: 'i', token: 't' }), sleep: async () => {}, reel: { rupload: 'r', graphVersion: 'v', makeVideo: async () => ({ path: __filename, cleanup: () => void cleaned++ }) } })
+    await expect((pub as any).publishInstagramReel({ brandId: 1, images: ['https://x/a.jpg'], caption: 'x' })).rejects.toThrow('boom')
+    expect(cleaned).toBe(1)
+  })
+})

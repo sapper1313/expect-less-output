@@ -25,6 +25,9 @@ export interface FbSettings {
   autoCountdowns: boolean
   /** How many days before a holiday a countdown is written. */
   countdownLeadDays: number[]
+  /** Off, or on: only monthlyLinkBudget posts that contain a link go out each month (posts without a link are not limited). */
+  linkBudgetMode: 'off' | 'on'
+  monthlyLinkBudget: number
 }
 
 export const FB_DEFAULTS: FbSettings = {
@@ -41,6 +44,8 @@ export const FB_DEFAULTS: FbSettings = {
   autoSuggest: false,
   autoCountdowns: false,
   countdownLeadDays: [14, 7],
+  linkBudgetMode: 'off',
+  monthlyLinkBudget: 2,
 }
 
 /** What beth (or a person) asks for on a draft. Stored until the listing goes live. */

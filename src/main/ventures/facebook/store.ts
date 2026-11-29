@@ -107,6 +107,13 @@ export class FacebookStore {
       .prepare(`SELECT * FROM venture_facebook_posts WHERE storefront = ? AND brand_id = ? AND platform = ? AND status IN ('posted','dry_run') AND posted_at >= ? ORDER BY posted_at DESC`)
       .all(this.sf, brandId, platform, sinceIso) as FbRow[]
   }
+  /** Posts that went out with a link in them since the given time, for one Page or account. */
+  linkPostsSince(brandId: number, platform: FbPlatform, sinceIso: string): number {
+    const r = this.db
+      .prepare(`SELECT COUNT(*) AS n FROM venture_facebook_posts WHERE storefront = ? AND brand_id = ? AND platform = ? AND status = 'posted' AND share_url != '' AND posted_at >= ?`)
+      .get(this.sf, brandId, platform, sinceIso) as { n: number }
+    return r.n
+  }
   due(nowIso: string): FbRow[] {
     return this.db
       .prepare(`SELECT * FROM venture_facebook_posts WHERE storefront = ? AND status = 'queued' AND (next_try_at IS NULL OR next_try_at <= ?) ORDER BY priority DESC, id ASC`)

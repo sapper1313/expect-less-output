@@ -865,6 +865,12 @@ Posts that mention mature or swearing words, and the two held iPhone products, a
 - On the Facebook tab, **Suggest new listings automatically** puts each new family safe listing in the review list. **Write holiday countdown posts automatically** writes "14 days until Christmas" and "7 days until Christmas" style posts (and the same for other holidays) once a day. Nothing posts without your approval.
 - Beth can queue shop posts herself. They land in the same review list.
 
+### Link limits and Instagram Reels (0.25.0)
+
+- **Limit posts that contain a link** is off. Turn it on only if Facebook ever shows a "links remaining this month" notice when you write a post on a Page. Then set how many link posts a month are allowed. Posts with no link (tips, countdowns without the link) are not limited.
+- With **Also make a Reel from the listing pictures** and **Also post on Instagram** both ticked, the Reel goes to Instagram too.
+- Beth can read how many posts were posted, blocked or failed, for the Saturday performance note.
+
 ### Website links
 
-In Setup Channels, Website, each channel now has an **Etsy shop link** next to YouTube, TikTok and the others. Paste your shop address (it must start with https://). The website itself needs a small change to show the Etsy link.
+In Setup Channels, Website, each channel now has an **Etsy shop link** next to YouTube, TikTok and the others. Paste your shop address (it must start with https://). The website shows it as an **Etsy shop** button next to the others once the site change is published.

@@ -169,6 +169,7 @@ export function FacebookPage({ fb, listings }: { fb: FacebookApi; listings?: () 
           <div><Check checked={s.dryRun} disabled={busy} onChange={(v) => save({ dryRun: v })}>{T.dryRunLabel}</Check></div>
           <div><Check checked={s.reviewFirst} disabled={busy} onChange={(v) => save({ reviewFirst: v })}>{T.reviewLabel}</Check></div>
           <div><Check checked={s.autoSuggest} disabled={busy} onChange={(v) => save({ autoSuggest: v })}>{T.autoSuggestLabel}</Check></div>
+          <div><Check checked={s.linkBudgetMode === 'on'} disabled={busy} onChange={(v) => save({ linkBudgetMode: v ? 'on' : 'off' })}>{T.linkBudgetLabel}</Check></div>
           <div><Check checked={s.autoCountdowns} disabled={busy} onChange={(v) => save({ autoCountdowns: v })}>{T.autoCountdownLabel}</Check></div>
         </div>
         <h3 className="mb-1 mt-4 text-[13px] font-semibold">{T.defaultPages}</h3>
@@ -193,6 +194,11 @@ export function FacebookPage({ fb, listings }: { fb: FacebookApi; listings?: () 
           <label className="text-[13px]">{T.hoursBetween}
             <Input type="number" defaultValue={s.minHoursBetween} onBlur={(e) => save({ minHoursBetween: num(e.target.value, 0, 24, s.minHoursBetween) })} />
           </label>
+          {s.linkBudgetMode === 'on' && (
+            <label className="text-[13px]">{T.linkBudgetCount}
+              <Input type="number" defaultValue={s.monthlyLinkBudget} onBlur={(e) => save({ monthlyLinkBudget: num(e.target.value, 0, 100, s.monthlyLinkBudget) })} />
+            </label>
+          )}
           <label className="text-[13px]">{T.shopName}
             <Input defaultValue={s.shopSubdomain} onBlur={(e) => /^[a-z0-9-]{2,40}$/i.test(e.target.value.trim()) && save({ shopSubdomain: e.target.value.trim().toLowerCase() })} />
           </label>

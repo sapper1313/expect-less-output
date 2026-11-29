@@ -318,6 +318,32 @@ export const FacebookShopPostOut = z.object({
     }),
   ),
 })
+// What happened to the Facebook and Instagram posts, for the weekly performance note. No secrets, no captions.
+export const FacebookPostsQuery = z.object({
+  since: ZonedTime.optional(),
+  status: z.enum(['needs_review', 'queued', 'posted', 'dry_run', 'blocked', 'skipped', 'failed']).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+})
+export const FacebookPostsOut = z.object({
+  counts: z.record(z.string(), z.number()),
+  posts: z.array(
+    z.object({
+      id: z.number(),
+      listingId: z.string(),
+      listingTitle: z.string(),
+      brandId: z.number(),
+      brandName: z.string(),
+      platform: z.enum(['facebook', 'instagram']),
+      status: z.string(),
+      postKind: z.string(),
+      blockReason: z.string().nullable(),
+      lastError: z.string().nullable(),
+      fbPostUrl: z.string().nullable(),
+      postedAt: z.string().nullable(),
+      createdAt: z.string(),
+    }),
+  ),
+})
 export type DraftListingInput = z.infer<typeof DraftListingBody>
 export type UpdateDraftInput = z.infer<typeof UpdateDraftBody>
 

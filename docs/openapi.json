@@ -8255,6 +8255,186 @@
         }
       }
     },
+    "/v1/ventures/etsy/facebook/posts": {
+      "get": {
+        "operationId": "listFacebookPosts",
+        "summary": "What happened to the Facebook and Instagram posts for Etsy listings: counts by status and the posts.",
+        "description": "Only the beth bot token and the owner token may call this. since (an Eastern or UTC time) keeps posts created on or after it, and status keeps one status (needs_review, queued, posted, dry_run, blocked, skipped, failed). counts is by status over everything since the time given. Each post has the listing, the channel, the platform, the kind, why it was blocked or failed, and the Facebook or Instagram address once posted. Used for the weekly performance note.",
+        "x-mcp-tool": "list_facebook_posts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "(Z|[+-]\\d{2}:\\d{2})$",
+              "description": "ISO 8601 date and time WITH a zone offset or Z.",
+              "example": "2026-06-02T17:00:00-04:00"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "needs_review",
+                "queued",
+                "posted",
+                "dry_run",
+                "blocked",
+                "skipped",
+                "failed"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    },
+                    "posts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "number"
+                          },
+                          "listingId": {
+                            "type": "string"
+                          },
+                          "listingTitle": {
+                            "type": "string"
+                          },
+                          "brandId": {
+                            "type": "number"
+                          },
+                          "brandName": {
+                            "type": "string"
+                          },
+                          "platform": {
+                            "type": "string",
+                            "enum": [
+                              "facebook",
+                              "instagram"
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "postKind": {
+                            "type": "string"
+                          },
+                          "blockReason": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "lastError": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "fbPostUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "postedAt": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "listingId",
+                          "listingTitle",
+                          "brandId",
+                          "brandName",
+                          "platform",
+                          "status",
+                          "postKind",
+                          "blockReason",
+                          "lastError",
+                          "fbPostUrl",
+                          "postedAt",
+                          "createdAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "counts",
+                    "posts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request did not match the schema.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not allowed. For example code drafts_only while agents are limited to drafts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/ventures/etsy/facebook/shop-posts": {
       "post": {
         "operationId": "createFacebookShopPost",

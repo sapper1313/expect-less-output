@@ -13,6 +13,8 @@ export interface FbPublisher {
   publishReel?(a: { brandId: number; images: string[]; caption: string }): Promise<{ postId: string; url: string }>
   /** A photo or carousel on the Instagram account of this brand. Web pictures only. */
   publishInstagram?(a: { brandId: number; images: string[]; caption: string }): Promise<{ postId: string; url: string }>
+  /** A Reel made from pictures, on the Instagram account of this brand. Any pictures. */
+  publishInstagramReel?(a: { brandId: number; images: string[]; caption: string }): Promise<{ postId: string; url: string }>
 }
 const isWeb = (u: string) => /^https:\/\//i.test(u)
 const permanent = (msg: string) => Object.assign(new Error(msg), { kind: 'permanent' })
@@ -126,12 +128,12 @@ export class FacebookPoster {
       const platforms: FbPlatform[] = wantIg && page.hasInstagram ? ['facebook', 'instagram'] : ['facebook']
       for (const platform of platforms) {
         if (this.d.store.recentFor(listingId, brandId, platform, since).length) continue
-        const images = platform === 'instagram' ? igImages : fbImages
-        const kind: FbPostKind = platform === 'facebook' && wantReel ? 'reel' : images.length > 1 ? 'carousel' : 'photo_link'
+        const images = platform === 'instagram' && !wantReel ? igImages : fbImages
+        const kind: FbPostKind = wantReel ? 'reel' : images.length > 1 ? 'carousel' : 'photo_link'
         const warnings = verdict.ok ? [...verdict.warnings] : []
         let reason = verdict.ok ? null : verdict.reason
         if (!reason && kind === 'reel' && !images.length) reason = 'A Reel needs at least one picture, and this listing has none yet.'
-        if (!reason && platform === 'instagram' && !images.length) warnings.push('Instagram needs the Etsy picture. It will be sent after the next Etsy sync.')
+        if (!reason && platform === 'instagram' && kind !== 'reel' && !images.length) warnings.push('Instagram needs the Etsy picture. It will be sent after the next Etsy sync.')
         const status = reason ? 'blocked' : s.reviewFirst || warnings.length || o.forceReview ? 'needs_review' : 'queued'
         out.push(
           this.d.store.insert(
@@ -329,6 +331,10 @@ export class FacebookPoster {
       if (recent.length >= s.maxPostsPerDay) continue
       const last = recent[0]?.posted_at
       if (last && nowMs - Date.parse(last) < s.minHoursBetween * 3_600_000) continue
+      if (s.linkBudgetMode === 'on' && r.share_url) {
+        const monthStart = toEastern(this.iso(nowMs)).startOf('month').toUTC().toISO()!
+        if (this.d.store.linkPostsSince(r.brand_id, r.platform, monthStart) >= s.monthlyLinkBudget) continue
+      }
       claimed.add(lane)
       if (await this.publish(r)) sent++
     }
@@ -385,7 +391,10 @@ export class FacebookPoster {
     try {
       const images = JSON.parse(r.images_json) as string[]
       let res: { postId: string; url: string }
-      if (r.platform === 'instagram') {
+      if (r.platform === 'instagram' && r.post_kind === 'reel') {
+        if (!this.d.publisher.publishInstagramReel) throw permanent('Instagram Reels from pictures are not available.')
+        res = await this.d.publisher.publishInstagramReel({ brandId: r.brand_id, images, caption: r.caption })
+      } else if (r.platform === 'instagram') {
         if (!this.d.publisher.publishInstagram) throw permanent('Instagram posting is not available.')
         const web = images.filter(isWeb).length ? images.filter(isWeb) : (this.d.listing(r.listing_id)?.images ?? []).filter(isWeb).slice(0, images.length > 1 ? 4 : 1)
         res = await this.d.publisher.publishInstagram({ brandId: r.brand_id, images: web, caption: r.caption })
