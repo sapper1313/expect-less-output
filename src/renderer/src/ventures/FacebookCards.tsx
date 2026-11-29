@@ -5,6 +5,7 @@ import type { FbPostRow } from '@shared/venturesFacebook'
 import { Button, Check, Input, Textarea, useBusy } from '../ui'
 import { Card, LinkOut, Note, when } from './kit'
 import { useFetch } from './useVentures'
+import { sortPosts, type SortDir, type SortKey } from './sortPosts'
 
 export type FacebookApi = Api['ventureFacebook']
 const T = COPY.ventures.facebook
@@ -69,6 +70,7 @@ export function FacebookPage({ fb }: { fb: FacebookApi }) {
   const { data: pages } = useFetch(() => fb.pages(), [])
   const { data: rows, reload: reloadRows } = useFetch(() => fb.list(), [])
   const [busy, run] = useBusy()
+  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'added', dir: 'desc' })
   if (!s) return <Note>Loading.</Note>
   const save = (patch: Parameters<FacebookApi['setSettings']>[0]) => run(async () => { await fb.setSettings(patch); reloadS() })
   const num = (v: string, min: number, max: number, fallback: number) => {
@@ -124,8 +126,35 @@ export function FacebookPage({ fb }: { fb: FacebookApi }) {
       </Card>
       <Card title={T.queueTitle}>
         {rows && rows.length === 0 && <p className="text-[13px] text-muted">{T.emptyQueue}</p>}
+        {rows && rows.length > 1 && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[12px]" role="group" aria-label="Sort posts">
+            <span className="text-muted">Sort by</span>
+            {(
+              [
+                ['listing', 'Listing'],
+                ['page', 'Page'],
+                ['status', 'Status'],
+                ['added', 'Added'],
+                ['posted', 'Posted'],
+              ] as Array<[SortKey, string]>
+            ).map(([key, label]) => {
+              const on = sort.key === key
+              return (
+                <button
+                  key={key}
+                  aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  onClick={() => setSort({ key, dir: on && sort.dir === 'asc' ? 'desc' : 'asc' })}
+                  className={`rounded-full border px-3 py-1 font-semibold ${on ? 'border-accent text-accent' : 'border-line text-muted'}`}
+                >
+                  {label}
+                  {on ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                </button>
+              )
+            })}
+          </div>
+        )}
         <ul className="divide-y divide-line">
-          {rows?.map((r) => <PostRow key={r.id} r={r} fb={fb} onChange={reloadRows} />)}
+          {rows && sortPosts(rows, sort.key, sort.dir).map((r) => <PostRow key={r.id} r={r} fb={fb} onChange={reloadRows} />)}
         </ul>
       </Card>
     </div>

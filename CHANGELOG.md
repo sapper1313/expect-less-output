@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22.2 Sort the Facebook posts
+
+- Facebook tab: the posts list can be sorted by Listing, Page, Status, Added or Posted. Click a heading once for ascending, again for descending.
+
 ## 0.22.1 Facebook tab easier to find, practice or real decided at posting time
 
 - ELS Ventures: the Etsy connection, mailbox, drafts and phone link cards now sit in a folded **Settings** section, so the tabs (including Facebook) are at the top. It opens by itself while Etsy is not connected.
